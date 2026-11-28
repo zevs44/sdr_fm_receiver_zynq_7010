@@ -27,8 +27,8 @@ Three indicators belong to the PS and appear in `/sys/class/leds`:
 | `s9:green:usr` | MIO38 | on at boot (`default-on`) |
 | `s9:red:inner` | MIO15 | off |
 
-They need `kmod-leds-gpio`, which is part of the image, and the nodes declared in
-the device tree. Control from the shell:
+The driver is built into the kernel (`CONFIG_LEDS_GPIO=y` in the target
+configuration) together with the nodes declared in the device tree. Control from the shell:
 
 ```sh
 ls /sys/class/leds

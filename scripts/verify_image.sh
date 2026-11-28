@@ -285,12 +285,10 @@ if [ -n "$rootfs_off" ]; then
       else
         bad "rootfs: zynq_fm_radio.ko is missing"
       fi
-      # Драйвер индикаторов: без него DTB-узлы gpio-leds не работают.
-      if grep -qE "/lib/modules/[^/]+/leds-gpio\.ko$" "$TMP/rootfs.list"; then
-        ok "rootfs: module leds-gpio.ko"
-      else
-        bad "rootfs: leds-gpio.ko is missing (kmod-leds-gpio is not in the image)"
-      fi
+      # Драйвер индикаторов отдельным модулем не проверяется: CONFIG_LEDS_GPIO
+      # в конфиге цели zynq стоит как `=y`, то есть вкомпилирован в ядро, а не
+      # собран в leds-gpio.ko. Наличие записи в /sys/class/leds проверяет
+      # run-diag-board.sh на плате; здесь достаточно узлов DTB выше.
       # Раздатчик событий кнопок: имя из DTB приходит в /etc/rc.button.
       if grep -qE "/lib/modules/[^/]+/gpio-button-hotplug\.ko$" "$TMP/rootfs.list"; then
         ok "rootfs: module gpio-button-hotplug.ko"

@@ -35,7 +35,7 @@ NAND, сеть и службы. Каждая проверка печатает �
 | Дерево устройства | узлы `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | адреса совпали с `design_1.bd` | да |
 | Дерево устройства | шесть меток разделов NAND в узле разметки | `boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs` | да |
 | Дерево устройства | в `/proc/cmdline` нет `earlyprintk` | лишний параметр убран | да |
-| Индикаторы | в `/sys/class/leds` есть `s9:red:usr`, `s9:green:usr`, `s9:red:inner` | `kmod-leds-gpio` загружен, узлы DTS работают | `SKIP` |
+| Индикаторы | в `/sys/class/leds` есть `s9:red:usr`, `s9:green:usr`, `s9:red:inner` | встроенный драйвер индикаторов получил узлы DTS | `SKIP` |
 | Зуммер | `/sys/class/leds/s9:buzzer` существует | пин зуммера объявлен и управляется | `SKIP` |
 | XADC | iio-устройство с именем `xadc` | узел внутреннего АЦП включён, температура кристалла читается | `SKIP` |
 | Кнопки | в `/proc/bus/input/devices` есть устройство gpio-keys | `gpio-button-hotplug` получает события `reset` и `ip_get` | печатается, без вердикта |
