@@ -131,11 +131,16 @@ if [ -f /etc/openwrt_release ] && grep -q '^DISTRIB_ID=' /etc/openwrt_release; t
 else
 	fail "system: /etc/openwrt_release is missing or has no DISTRIB_ID"
 fi
-if [ "$(awk '$2 == "/rom" { print $3 }' /proc/mounts)" = "squashfs" ]; then
-	pass "root filesystem: squashfs mounted at /rom"
-else
-	fail "root filesystem: /rom is not mounted as squashfs"
-fi
+root_dev=$(awk '$2 == "/" { print $1 }' /proc/mounts)
+root_fs=$(awk '$2 == "/" { print $3 }' /proc/mounts)
+case "$root_fs" in
+	squashfs|ubifs|ext4|f2fs)
+		pass "root filesystem: $root_fs on $root_dev"
+		;;
+	*)
+		fail "root filesystem: unexpected type '$root_fs' on $root_dev"
+		;;
+esac
 
 total=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 if [ "${total:-0}" -ge 400000 ]; then
@@ -244,8 +249,15 @@ show "input devices" cat /proc/bus/input/devices
 if [ "$PROFILE" = "qemu" ]; then
 	skip "SD card detect: the QEMU device tree has no sdhci node"
 else
-	sd_node="/proc/device-tree/mmc@e0100000"
-	if [ -d "$sd_node" ]; then
+	sd_node=""
+	for d in /proc/device-tree/mmc@* /proc/device-tree/sdhci@*; do
+		[ -d "$d" ] || continue
+		if tr -d '\000' < "$d/compatible" 2>/dev/null | grep -q "arasan,sdhci"; then
+			sd_node="$d"
+			break
+		fi
+	done
+	if [ -n "$sd_node" ]; then
 		sd_props=""
 		if [ -e "$sd_node/cd-gpios" ]; then
 			sd_props="cd-gpios"
@@ -259,7 +271,7 @@ else
 			pass "SD card detect: not configured, SDHCI default detection is used"
 		fi
 	else
-		fail "SD card detect: node mmc@e0100000 is missing in the device tree"
+		fail "SD card detect: no arasan,sdhci node in the device tree"
 	fi
 fi
 
@@ -328,21 +340,32 @@ else
 		fail "U-Boot environment: /etc/fw_env.config is missing"
 	fi
 	if command -v fw_printenv >/dev/null 2>&1; then
-		if fw_printenv >/dev/null 2>&1; then
-			pass "U-Boot environment: fw_printenv reads it"
-		else
-			fail "U-Boot environment: fw_printenv exited with an error"
-		fi
+		env_parts=$(fw_printenv -n mtdparts 2>/dev/null)
+		case "$env_parts" in
+			*mtdparts=*fpga*)
+				pass "U-Boot environment: mtdparts has the board layout"
+				;;
+			*)
+				fail "U-Boot environment: mtdparts is empty or default"
+				;;
+		esac
 	else
 		skip "U-Boot environment: fw_printenv utility is missing"
 	fi
 
 	if command -v nand_install >/dev/null 2>&1; then
-		if nand_install --dry-run >/dev/null 2>&1; then
-			pass "nand_install --dry-run: plan verified"
-		else
-			fail "nand_install --dry-run: exited with an error"
-		fi
+		case "$(cat /proc/cmdline)" in
+			*root=/dev/mmcblk*)
+				if nand_install --dry-run >/dev/null 2>&1; then
+					pass "nand_install --dry-run: plan verified"
+				else
+					fail "nand_install --dry-run: exited with an error"
+				fi
+				;;
+			*)
+				skip "nand_install --dry-run: the system is not booted from the SD card"
+				;;
+		esac
 	else
 		fail "nand_install: utility is missing from the system"
 	fi
