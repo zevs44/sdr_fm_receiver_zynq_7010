@@ -137,7 +137,7 @@ if [ -n "$fat_off" ]; then
   # Проверяем каждый файл напрямую, а не разбором `mdir -b ::`: формат
   # листинга зависит от версии mtools, и на прогоне 45354756963 grep -x
   # не совпал ни с одним именем, хотя mtype/mcopy те же файлы читали.
-  for f in boot.bin u-boot.img uboot.bin uboot_env.bin uEnv.txt fit.itb system.bit.gz; do
+  for f in boot.bin u-boot.img uboot.bin uboot_env.bin uboot_env_nand.bin uEnv.txt fit.itb system.bit.gz; do
     if mdir -i "$FAT" "::$f" >/dev/null 2>&1; then
       ok "FAT: $f is present"
     elif [ "$f" = "system.bit.gz" ] && [ "${ALLOW_MISSING_BITSTREAM:-0}" = "1" ]; then

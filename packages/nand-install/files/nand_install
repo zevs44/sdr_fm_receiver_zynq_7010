@@ -100,7 +100,7 @@ check_sig() {
 file_size() { wc -c < "$MNT/$1"; }
 part_size() { printf '%d' "$((0x$(mtd_size "$1")))"; }
 
-for f in boot.bin uboot.bin uboot_env.bin system.bit.gz fit.itb; do
+for f in boot.bin uboot.bin uboot_env_nand.bin system.bit.gz fit.itb; do
 	[ -f "$MNT/$f" ] || die "missing file $f on the SD card"
 done
 
@@ -126,7 +126,7 @@ if [ "$MODE" = full ]; then
 	}
 	check_size boot.bin boot
 	check_size uboot.bin uboot
-	check_size uboot_env.bin uboot_env
+	check_size uboot_env_nand.bin uboot_env
 	check_size system.bit.gz fpga
 	check_size fit.itb kernel
 fi
@@ -188,7 +188,7 @@ if [ "$MODE" = full ]; then
 	log "writing bootloader, bitstream and kernel"
 	mtd write "$MNT/boot.bin" boot || die "mtd write boot failed"
 	mtd write "$MNT/uboot.bin" uboot || die "mtd write uboot failed"
-	mtd write "$MNT/uboot_env.bin" uboot_env || die "mtd write uboot_env failed"
+	mtd write "$MNT/uboot_env_nand.bin" uboot_env || die "mtd write uboot_env failed"
 	mtd write "$MNT/system.bit.gz" fpga || die "mtd write fpga failed"
 	mtd write "$MNT/fit.itb" kernel || die "mtd write kernel failed"
 	sync
@@ -196,7 +196,7 @@ if [ "$MODE" = full ]; then
 	log "verifying by read-back"
 	mtd verify "$MNT/boot.bin" boot || die "verify boot failed"
 	mtd verify "$MNT/uboot.bin" uboot || die "verify uboot failed"
-	mtd verify "$MNT/uboot_env.bin" uboot_env || die "verify uboot_env failed"
+	mtd verify "$MNT/uboot_env_nand.bin" uboot_env || die "verify uboot_env failed"
 	mtd verify "$MNT/system.bit.gz" fpga || die "verify fpga failed"
 	mtd verify "$MNT/fit.itb" kernel || die "verify kernel failed"
 	log "bootloader written and verified"

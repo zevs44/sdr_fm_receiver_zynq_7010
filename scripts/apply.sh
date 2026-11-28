@@ -85,9 +85,15 @@ else
 fi
 if [ -f "$HERE/bootloader/uboot_env.bin" ]; then
   cp "$HERE/bootloader/uboot_env.bin" "$OWRT/antminer/uboot_env.bin"
-  echo "   U-Boot environment: uboot_env.bin ($(wc -c < "$OWRT/antminer/uboot_env.bin") bytes)"
+  echo "   SD U-Boot environment: uboot_env.bin ($(wc -c < "$OWRT/antminer/uboot_env.bin") bytes)"
 else
-  echo "   WARNING: bootloader/uboot_env.bin is missing — the uboot_env partition will stay empty"
+  echo "   WARNING: bootloader/uboot_env.bin is missing — the SD U-Boot will use its defaults"
+fi
+if [ -f "$HERE/bootloader/uboot_env_nand.bin" ]; then
+  cp "$HERE/bootloader/uboot_env_nand.bin" "$OWRT/antminer/uboot_env_nand.bin"
+  echo "   NAND U-Boot environment: uboot_env_nand.bin ($(wc -c < "$OWRT/antminer/uboot_env_nand.bin") bytes)"
+else
+  echo "   WARNING: bootloader/uboot_env_nand.bin is missing — NAND boot will not work"
 fi
 if [ -f "$HERE/bitstream/system.bit.gz" ]; then
   cp "$HERE/bitstream/system.bit.gz" "$OWRT/antminer/system.bit.gz"

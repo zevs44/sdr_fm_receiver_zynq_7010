@@ -21,7 +21,13 @@
 | `boot.bin` | 79 263 | `950d19c6e5bfd9d8…` | FSBL: инициализация PS, поиск и загрузка U-Boot |
 | `u-boot.img` | 915 008 | `f86c48050993d6af…` | U-Boot 2025.01 для FAT-раздела SD: его грузит SPL с карты |
 | `uboot.bin` | 575 828 | `60dd933089a20320…` | U-Boot 2016.03 для раздела NAND `uboot`: его грузит SPL из NAND, с зашитой NAND-загрузкой |
-| `uboot_env.bin` | 524 288 | `599970ed4c795a2d…` | окружение NAND-загрузчика: две копии по 128 Кб с номером копии в байте `flags`; `bootcmd` читает битстрим и ядро из NAND |
+| `uboot_env.bin` | 524 288 | `a5811783049db88f…` | окружение SD-загрузчика (2025.01): одна копия на 512 Кб; лежит в FAT-разделе карты |
+| `uboot_env_nand.bin` | 524 288 | `599970ed4c795a2d…` | окружение NAND-загрузчика: две копии по 128 Кб с номером копии в байте `flags`; пишется в раздел `uboot_env` |
+
+`uboot_env_nand.bin` собирается из `env_vars.txt` скриптом
+`../02_tools/23_make_uboot_env.mjs`. Формат: CRC32, байт `flags` с порядковым
+номером копии, данные; две копии по `0x20000`, файл занимает весь раздел 512 Кб.
+Файл `uboot_env.bin` остаётся в формате одной копии: его читает SD-загрузчик.
 
 `u-boot.img` и `uboot.bin` — разные сборки U-Boot: первая идёт только на SD-карту,
 вторая — только в NAND. `uboot.bin` взят из второго проекта автора
@@ -38,10 +44,11 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 ## Как это попадает в образ
 
-1. `scripts/apply.sh` копирует три файла и `files/uEnv.txt` в `<openwrt>/antminer/`.
+1. `scripts/apply.sh` копирует файлы загрузчика, окружения и `files/uEnv.txt` в
+   `<openwrt>/antminer/`.
 2. Патч `0200` подменяет источники в `Build/zynq-sdcard` на `$(TOPDIR)/antminer/…`.
 3. Образ получает FAT-раздел с `boot.bin`, `u-boot.img`, `uEnv.txt`,
-   `uboot_env.bin`, `system.bit.gz`, `fit.itb`.
+   `uboot_env.bin`, `uboot_env_nand.bin`, `system.bit.gz`, `fit.itb`.
 
 ## Как заменить
 
