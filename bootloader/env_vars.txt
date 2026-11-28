@@ -7,7 +7,7 @@
 baudrate=115200
 bootdelay=1
 bootargs=console=ttyPS0,115200 ubi.mtd=5 root=ubi0:rootfs rootfstype=ubifs rootwait clk_ignore_unused
-mtdparts=pl35x-nand:512k(boot),2560k(uboot),4m(fpga),512k(uboot_env),10m(kernel),-(rootfs)
+mtdparts=mtdparts=pl35x-nand:512k(boot),2560k(uboot),4m(fpga),512k(uboot_env),10m(kernel),-(rootfs)
 devnum=0
 scriptaddr=0x3000000
 kernel_addr_r=0x2000000
