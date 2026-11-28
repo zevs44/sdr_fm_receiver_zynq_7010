@@ -204,7 +204,9 @@ fi
 
 umount "$MNT" 2>/dev/null || true
 log "done: files are written and verified"
-# Предупреждение обязательно: этот загрузчик читает окружение с FAT-раздела
-# SD-карты, поэтому без карты плата не стартует. Разбор — docs/03_nand_install.md.
-log "note: this bootloader reads its environment from the SD card; without the card"
-log "      the board will not start — see docs/03_nand_install.md"
+# Раздел uboot_env содержит две копии окружения NAND-загрузчика (128 Кб каждая);
+# bootcmd читает битстрим и ядро из NAND, карта для загрузки не нужна.
+# Разбор — docs/03_nand_install.md.
+log "note: the NAND bootloader reads its environment from the uboot_env partition"
+log "      the board boots without the SD card; if it fails, boot from the card again"
+log "      and see docs/03_nand_install.md"

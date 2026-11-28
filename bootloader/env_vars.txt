@@ -1,0 +1,18 @@
+# Переменные NAND-загрузчика. Источник для 02_tools/23_make_uboot_env.mjs.
+#
+# Загрузчик uboot.bin (2016.03) читает окружение из раздела uboot_env:
+# две копии по 128 Кб, байт flags — порядковый номер копии.
+# bootcmd загружает битстрим и ядро из NAND; карта для загрузки не нужна.
+
+baudrate=115200
+bootdelay=1
+bootargs=console=ttyPS0,115200 ubi.mtd=5 root=ubi0:rootfs rootfstype=ubifs rootwait clk_ignore_unused
+mtdparts=pl35x-nand:512k(boot),2560k(uboot),4m(fpga),512k(uboot_env),10m(kernel),-(rootfs)
+devnum=0
+scriptaddr=0x3000000
+kernel_addr_r=0x2000000
+fdt_high=0xefff000
+initrd_high=0xefff000
+wdstop=mw f8005000 ABC000
+nandboot=nand read 0x2000000 fpga; unzip 0x2000000 0x2100000; fpga loadb 0 0x2100000 ${filesize}; nand read 0x2000000 kernel; bootm 0x2000000
+bootcmd=run nandboot
