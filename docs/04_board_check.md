@@ -52,6 +52,29 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Network | `network.lan.proto = dhcp` | the network configuration was applied | yes |
 | Services | `/www/cgi-bin/luci` and `uhttpd` | the web interface is reachable | `SKIP` for the service |
 
+## Testing a new image on a card that was used before
+
+Writing a new image does not always remove the overlay: on this board the overlay
+lives in the free space of the SD card (`rootfs_data`), and the first boot of the
+previous image may have left files there. A file copied into the overlay — for
+example `/myscripts/run-diag-board.sh`, which `uci-defaults` changes the mode of —
+then hides the new copy from the image, and the log describes a mix of two builds.
+
+Clear the overlay on the board, after the new image has booted from the card:
+
+```sh
+firstboot -y && reboot
+```
+
+After the reboot the overlay is empty, `uci-defaults` runs again, and the scripts
+come from the image. The same command removes the configuration: network settings,
+the generated MAC and the hostname are created anew on the first boot of the fresh
+overlay.
+
+A card that never held an OpenWrt system does not need this step; running it on an
+empty overlay is harmless. Do not run it on a system whose packages and settings
+you want to keep.
+
 ## Running it
 
 ### Over UART
@@ -171,29 +194,6 @@ Step `03 qemu smoke` boots the built image in QEMU and runs the same script with
 `--profile qemu`. The step fails when the log has no `RESULT: PASS`. A release
 therefore takes only an image whose diagnostics passed in full; there is no
 separate check set for the pipeline.
-
-## Testing a new image on a card that was used before
-
-Writing a new image does not always remove the overlay: on this board the overlay
-lives in the free space of the SD card (`rootfs_data`), and the first boot of the
-previous image may have left files there. A file copied into the overlay — for
-example `/myscripts/run-diag-board.sh`, which `uci-defaults` changes the mode of —
-then hides the new copy from the image, and the log describes a mix of two builds.
-
-Clear the overlay on the board, after the new image has booted from the card:
-
-```sh
-firstboot -y && reboot
-```
-
-After the reboot the overlay is empty, `uci-defaults` runs again, and the scripts
-come from the image. The same command removes the configuration: network settings,
-the generated MAC and the hostname are created anew on the first boot of the fresh
-overlay.
-
-A card that never held an OpenWrt system does not need this step; running it on an
-empty overlay is harmless. Do not run it on a system whose packages and settings
-you want to keep.
 
 ## Limits
 
