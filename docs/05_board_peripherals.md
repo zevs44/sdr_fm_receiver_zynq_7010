@@ -105,10 +105,14 @@ The microSD socket has both switches wired to the PS: card detect on MIO46
 (`CD_SW`) and write protect on MIO50 (`CD_WP`). They are not used by default.
 
 `target_patches_optional/0350_zynq_sd_card_detect.patch` adds `cd-gpios` and
-`wp-gpios` to the `sdhci0` node. Measure the polarity before enabling the patch:
-with the wrong polarity the kernel sees no card, and the board does not boot from
-the card it just started from. The measurement recipe is in the patch directory
-README.
+`wp-gpios` to the `sdhci0` node. The build does not apply it: `scripts/apply.sh`
+takes only `target_patches/*.patch`, so images built from this repository are not
+affected by the polarity.
+
+The risk appears after the patch is moved into `target_patches/`. Measure the
+polarity first: with the wrong value the kernel sees no card, and the board does
+not boot from the card it just started from. The measurement recipe is in the
+patch directory README.
 
 ## Notes and limits
 
