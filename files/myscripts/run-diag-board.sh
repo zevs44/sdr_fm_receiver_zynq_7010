@@ -239,6 +239,30 @@ fi
 # Кнопки: события раздаёт gpio-button-hotplug; список устройств — для сверки.
 show "input devices" cat /proc/bus/input/devices
 
+# Определение карты и защита от записи: печатаем состояние узла sdhci, чтобы
+# журнал показывал, применён ли необязательный патч CD/WP (см. target_patches_optional).
+if [ "$PROFILE" = "qemu" ]; then
+	skip "SD card detect: the QEMU device tree has no sdhci node"
+else
+	sd_node="/proc/device-tree/mmc@e0100000"
+	if [ -d "$sd_node" ]; then
+		sd_props=""
+		if [ -e "$sd_node/cd-gpios" ]; then
+			sd_props="cd-gpios"
+		fi
+		if [ -e "$sd_node/wp-gpios" ]; then
+			sd_props="$sd_props wp-gpios"
+		fi
+		if [ -n "$sd_props" ]; then
+			pass "SD card detect: ${sd_props} configured in the device tree"
+		else
+			pass "SD card detect: not configured, SDHCI default detection is used"
+		fi
+	else
+		fail "SD card detect: node mmc@e0100000 is missing in the device tree"
+	fi
+fi
+
 # ── 4. Радиотракт ────────────────────────────────────────────────────────
 sec "4. radio path"
 if [ "$PROFILE" = "qemu" ]; then
