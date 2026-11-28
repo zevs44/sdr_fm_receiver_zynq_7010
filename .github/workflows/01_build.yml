@@ -236,6 +236,7 @@ jobs:
           # check_patched ловит «патч не лёг», check_content — «лёг, но не то».
           check_patched target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch
           check_patched target/linux/zynq/patches/0004-dts-antminer-s9-nand.patch
+          check_patched target/linux/zynq/patches/0007-dts-antminer-s9-sd-detect.patch
           check_patched target/linux/zynq/Makefile
           # Имя конфига ядра зависит от версии: config-6.12, config-6.18 и т. д.
           kconf="$(find target/linux/zynq -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort | tail -1)"
@@ -255,6 +256,7 @@ jobs:
           }
           check_content target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch "fm-radio@43c60000"
           check_content target/linux/zynq/patches/0004-dts-antminer-s9-nand.patch 'label = "uboot_env"'
+          check_content target/linux/zynq/patches/0007-dts-antminer-s9-sd-detect.patch "cd-gpios"
           if [ -n "$kconf" ]; then
             check_content "$kconf" "CONFIG_SOUND=y"
             check_content "$kconf" "CONFIG_SND_SOC_ADI_AXI_I2S"

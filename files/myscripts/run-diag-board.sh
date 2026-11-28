@@ -240,7 +240,7 @@ fi
 show "input devices" cat /proc/bus/input/devices
 
 # Определение карты и защита от записи: печатаем состояние узла sdhci, чтобы
-# журнал показывал, применён ли необязательный патч CD/WP (см. target_patches_optional).
+# журнал показывал свойства cd-gpios и wp-gpios из патча 0350.
 if [ "$PROFILE" = "qemu" ]; then
 	skip "SD card detect: the QEMU device tree has no sdhci node"
 else
