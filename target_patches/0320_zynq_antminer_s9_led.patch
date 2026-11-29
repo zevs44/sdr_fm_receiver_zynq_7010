@@ -15,7 +15,7 @@ index 0000000..0000000
 ++
 ++		led_red_inside: led_red_inside {
 ++			label = "s9:red:inner";
-++			gpios = <&gpio0 15 0x0>;
+++			gpios = <&gpio0 15 0x1>;
 ++			default-state = "off";
 ++		};
 + 	};

@@ -35,8 +35,8 @@ Three indicators belong to the PS and appear in `/sys/class/leds`:
 | Sysfs name | Pin | Default |
 |---|---|---|
 | `s9:red:usr` | MIO37 | off |
-| `s9:green:usr` | MIO38 | on at boot (`default-on`) |
-| `s9:red:inner` | MIO15 | off |
+| `s9:green:usr` | MIO38 | off |
+| `s9:red:inner` | MIO15 | off; active-low (`gpios` flag `0x1`) |
 
 The driver is built into the kernel (`CONFIG_LEDS_GPIO=y` in the target
 configuration) together with the nodes declared in the device tree. Control from the shell:
@@ -57,11 +57,15 @@ defaults are written once by `/etc/uci-defaults/98_antminer_leds`.
 | `ip_get` (S2) | MIO51 | short press renews the DHCP lease on `lan` and logs the address |
 
 Events are delivered by `gpio-button-hotplug`; the name comes from the `label`
-property of the device tree node, and `/etc/rc.button/<label>` handles it. Check:
+property of the device tree node, and `/etc/rc.button/<label>` handles it.
+Every event is also written to syslog by `/etc/hotplug.d/button/00_log`. Check:
 
 ```sh
-logread -f | grep -i ip-get
+logread -f | grep -E 'button|ip-get'
 ```
+
+Commands started from LuCI are logged by `/myscripts/run-logged.sh`:
+`luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
 
 ## Buzzer
 

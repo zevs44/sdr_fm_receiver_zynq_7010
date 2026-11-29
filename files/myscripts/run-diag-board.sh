@@ -255,6 +255,20 @@ else
 fi
 # Кнопки: события раздаёт gpio-button-hotplug; список устройств — для сверки.
 show "input devices" cat /proc/bus/input/devices
+if [ "$PROFILE" = "qemu" ]; then
+	skip "buttons: not checked in the QEMU profile"
+else
+	if grep -q "gpio-keys" /proc/bus/input/devices 2>/dev/null; then
+		pass "buttons: gpio-keys is registered (S1 reset, S2 ip_get)"
+	else
+		fail "buttons: gpio-keys device is missing"
+	fi
+	if [ -f /etc/hotplug.d/button/00_log ]; then
+		pass "buttons: press events are logged to syslog"
+	else
+		fail "buttons: /etc/hotplug.d/button/00_log is missing"
+	fi
+fi
 
 # Определение карты: свойство cd-gpios из патча 0350 и результат — регистрация
 # карты как mmcblk0. Полярность проверяется эффектом, а не чтением строки.
@@ -337,11 +351,15 @@ else
 	show "aplay -l" aplay -l
 	if [ "$SOUND" = "1" ]; then
 		emit "playback check: 1 kHz tone, 5 seconds; output J2 (PDM)"
-		show "speaker-test" speaker-test -D hw:0,0 -c 2 -t sine -l 1
-		if [ -r /proc/asound/cards ] && grep -q 'audio' /proc/asound/cards; then
-			pass "playback: stream opened"
+		if command -v speaker-test >/dev/null 2>&1; then
+			show "speaker-test" speaker-test -D hw:0,0 -c 2 -t sine -l 1
+			if [ -r /proc/asound/cards ] && grep -q 'audio' /proc/asound/cards; then
+				pass "playback: stream opened"
+			else
+				fail "playback: card unavailable"
+			fi
 		else
-			fail "playback: card unavailable"
+			skip "playback: speaker-test is not installed (package alsa-utils-tests)"
 		fi
 	fi
 fi
@@ -464,11 +482,36 @@ if [ -n "$tail_log" ]; then
 	emit "$tail_log"
 fi
 
-# ── 9. Полные журналы ────────────────────────────────────────────────────
+# ── 9. b4 ────────────────────────────────────────────────────────────────
+# b4 ставится в рантайме официальным установщиком; вопрос о включении в образ
+# открыт (Q17). Здесь проверяется результат после установки.
+sec "9. b4"
+if command -v b4 >/dev/null 2>&1; then
+	pass "b4 binary: $(command -v b4)"
+	if [ -f /etc/b4/b4.json ] || [ -f /opt/etc/b4/b4.json ]; then
+		pass "b4 config: present"
+	else
+		fail "b4 config: /etc/b4/b4.json or /opt/etc/b4/b4.json is missing"
+	fi
+	if /etc/init.d/b4 status >/dev/null 2>&1; then
+		pass "b4 service: running"
+	else
+		fail "b4 service: not running"
+	fi
+	if lsmod 2>/dev/null | grep -q '^nft_queue'; then
+		pass "b4 kernel module nft_queue: loaded"
+	else
+		fail "b4 kernel module nft_queue is missing"
+	fi
+else
+	skip "b4 is not installed (installation by default is open question Q17)"
+fi
+
+# ── 10. Полные журналы ───────────────────────────────────────────────────
 if [ "$FULL" = "1" ]; then
-	sec "9. full dmesg"
+	sec "10. full dmesg"
 	emit "$(dmesg 2>&1)"
-	sec "9.1 full logread"
+	sec "10.1 full logread"
 	emit "$(logread 2>&1)"
 fi
 

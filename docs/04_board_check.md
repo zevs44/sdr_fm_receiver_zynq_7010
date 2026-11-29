@@ -16,6 +16,8 @@ which skips the checks that need the FPGA and NAND.
 - [Testing a new image on a card that was used before](#testing-a-new-image-on-a-card-that-was-used-before)
 - [Running it](#running-it)
 - [Reading the output](#reading-the-output)
+- [PS LED defaults](#ps-led-defaults)
+- [Checking buttons S1 and S2](#checking-buttons-s1-and-s2)
 - [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
 - [Transferring the log](#transferring-the-log)
 - [Role in the build](#role-in-the-build)
@@ -48,10 +50,10 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Device tree | nodes `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | addresses match `design_1.bd` | yes |
 | Device tree | six NAND partition labels | `boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs` | yes |
 | Device tree | no `earlyprintk` in `/proc/cmdline` | the spare parameter is gone | yes |
-| LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner` | the built-in LED driver bound the DTS nodes | `SKIP` |
+| LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the built-in LED driver bound the DTS nodes; `s9:red:inner` is active-low (DTS flag `0x1`) | `SKIP` |
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
-| Buttons | `/proc/bus/input/devices` lists the gpio-keys device | `gpio-button-hotplug` receives `reset` and `ip_get` events | printed, no verdict |
+| Buttons | `/proc/bus/input/devices` lists the gpio-keys device; `gpio-button-hotplug` receives `reset` and `ip_get` events | the buttons work and every press is logged to syslog | printed and checked |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
@@ -66,6 +68,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Network | `/etc/antminer-mac` | a persistent MAC was created | yes |
 | Network | `network.lan.proto = dhcp` | the network configuration was applied | yes |
 | Services | `/www/cgi-bin/luci` and `uhttpd` | the web interface is reachable | `SKIP` for the service |
+| b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed (`33_b4_install.md`) | `SKIP` |
 
 ## Testing a new image on a card that was used before
 
@@ -160,6 +163,41 @@ RESULT: FAIL
 
 The `TOTAL` and `RESULT` lines are the machine-readable summary; the pipeline
 makes its decision on them.
+
+## PS LED defaults
+
+All three PS LEDs are off after the first boot. `s9:red:inner` is wired
+active-low; the device tree declares the flag `0x1`, so `brightness=1` turns it
+on and `brightness=0` turns it off. The defaults are written once by
+`/etc/uci-defaults/98_antminer_leds`.
+
+```sh
+for led in s9:red:usr s9:green:usr; do
+  echo "$led $(cat /sys/class/leds/$led/brightness)"
+done
+echo 1 > /sys/class/leds/s9:red:inner/brightness
+echo 0 > /sys/class/leds/s9:red:inner/brightness
+```
+
+## Checking buttons S1 and S2
+
+Both buttons are `gpio-keys` nodes; `gpio-button-hotplug` delivers events and
+`/etc/hotplug.d/button/00_log` writes every event to syslog.
+
+1. Open the log: `logread -f | grep -E 'button|ip-get'`.
+2. Press S1 briefly (under 1 s): expect `button reset pressed seen=0` and
+   `button reset released seen=0`; the board reboots.
+3. Hold S1 for 5 s or more: the `seen` value reaches 5 or more; the board
+   performs a factory reset and enters failsafe. This is destructive; use a
+   test board only.
+4. Press S2 briefly: expect `button ip_get pressed/released`, then
+   `ip-get: button released, renewing DHCP on lan` and `ip-get: address: <addr>`.
+5. If no `button` lines appear, `run-diag-board.sh` reports
+   `FAIL buttons: gpio-keys device is missing` or `FAIL buttons: ...00_log is
+   missing`.
+
+Commands started from LuCI are logged by `/myscripts/run-logged.sh` as
+`luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
 
 ## NAND install and boot from NAND
 

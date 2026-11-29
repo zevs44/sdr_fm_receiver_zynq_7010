@@ -1,6 +1,10 @@
 #!/bin/sh
 # Default state of the PS LEDs on the Antminer S9 control board.
 # Runs once at first boot. Skipped when gpio-leds is absent.
+#
+# All three LEDs are off by default: green was default-on before 2026-11-29.
+# s9:red:inner is wired active-low; the DTS flag 0x1 makes brightness follow
+# the logical state, so no UCI invert is needed.
 
 [ -e /sys/class/leds/s9:green:usr ] || exit 0
 
@@ -8,7 +12,7 @@ uci -q delete system.led_green
 uci set system.led_green=led
 uci set system.led_green.name='green:status'
 uci set system.led_green.sysfs='s9:green:usr'
-uci set system.led_green.trigger='default-on'
+uci set system.led_green.trigger='none'
 
 uci -q delete system.led_red
 uci set system.led_red=led

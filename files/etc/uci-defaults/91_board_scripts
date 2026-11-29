@@ -13,6 +13,12 @@ chmod 0777 /myscripts 2>/dev/null || true
 
 [ -f /myscripts/run-diag-board.sh ] || exit 0
 chmod 0777 /myscripts/run-diag-board.sh 2>/dev/null || true
+if [ -f /myscripts/run-logged.sh ]; then
+	chmod 0777 /myscripts/run-logged.sh 2>/dev/null || true
+fi
+if [ -f /myscripts/check_b4_prereqs.sh ]; then
+	chmod 0777 /myscripts/check_b4_prereqs.sh 2>/dev/null || true
+fi
 
 if uci -q show luci 2>/dev/null | grep -qF "DIAG: board check"; then
 	exit 0
@@ -20,11 +26,11 @@ fi
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check'
-uci -q set luci.@command[-1].command='/myscripts/run-diag-board.sh --log /tmp/run-diag-board.log'
+uci -q set luci.@command[-1].command="/myscripts/run-logged.sh 'DIAG: board check' /myscripts/run-diag-board.sh --log /tmp/run-diag-board.log"
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check with sound'
-uci -q set luci.@command[-1].command='/myscripts/run-diag-board.sh --sound --log /tmp/run-diag-board.log'
+uci -q set luci.@command[-1].command="/myscripts/run-logged.sh 'DIAG: board check with sound' /myscripts/run-diag-board.sh --sound --log /tmp/run-diag-board.log"
 
 uci -q commit luci
 exit 0

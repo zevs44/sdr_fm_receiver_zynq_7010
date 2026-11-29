@@ -35,8 +35,8 @@
 | Имя в sysfs | Пин | По умолчанию |
 |---|---|---|
 | `s9:red:usr` | MIO37 | выключен |
-| `s9:green:usr` | MIO38 | горит после загрузки (`default-on`) |
-| `s9:red:inner` | MIO15 | выключен |
+| `s9:green:usr` | MIO38 | выключен |
+| `s9:red:inner` | MIO15 | выключен; активен низким уровнем (флаг `0x1` в `gpios`) |
 
 Драйвер вкомпилирован в ядро (`CONFIG_LEDS_GPIO=y` в конфиге цели), нужны
 ещё узлы в дереве устройства.
@@ -58,11 +58,15 @@ echo 1 > /sys/class/leds/s9:green:usr/brightness
 | `ip_get` (S2) | MIO51 | короткое нажатие — повторная аренда DHCP на `lan`, адрес пишется в журнал |
 
 События раздаёт `gpio-button-hotplug`; имя берётся из свойства `label` в дереве
-устройства, обработчик — `/etc/rc.button/<label>`. Проверка:
+устройства, обработчик — `/etc/rc.button/<label>`. Каждое событие пишет в syslog
+`/etc/hotplug.d/button/00_log`. Проверка:
 
 ```sh
-logread -f | grep -i ip_get
+logread -f | grep -E 'button|ip-get'
 ```
+
+Команды, запущенные из LuCI, пишет `/myscripts/run-logged.sh` строками
+`luci-command: start: <имя>` и `luci-command: finish: <имя> rc=<код>`.
 
 ## Зуммер
 
