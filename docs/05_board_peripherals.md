@@ -4,6 +4,17 @@ What the Antminer S9 control board (Zynq-7010) carries, what OpenWrt uses, and h
 to reach the rest. Sources: the control board schematic (sheet numbers are given
 below), the board device tree in this repository, and the FPGA constraints file.
 
+**Содержание**
+
+- [What is populated](#what-is-populated)
+- [PS LEDs](#ps-leds)
+- [Buttons](#buttons)
+- [Buzzer](#buzzer)
+- [XADC](#xadc)
+- [Fans](#fans)
+- [SD card detect and write protection](#sd-card-detect-and-write-protection)
+- [Notes and limits](#notes-and-limits)
+
 ## What is populated
 
 | Part | Present | Consequence |

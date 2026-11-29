@@ -12,6 +12,20 @@ JTAG adapter.
 
 ---
 
+**Содержание**
+
+- [1. When a rebuild is required](#1-when-a-rebuild-is-required)
+- [2. Requirements](#2-requirements)
+- [3. Installation](#3-installation)
+- [4. License](#4-license)
+- [5. Opening the project](#5-opening-the-project)
+- [6. Editing the design](#6-editing-the-design)
+- [7. Building](#7-building)
+- [8. Flashing without JTAG](#8-flashing-without-jtag)
+- [9. Flashing over JTAG (optional)](#9-flashing-over-jtag-optional)
+- [10. Common problems](#10-common-problems)
+- [11. Where this fork expects the bitstream](#11-where-this-fork-expects-the-bitstream)
+
 ## 1. When a rebuild is required
 
 | Change | Rebuild needed |

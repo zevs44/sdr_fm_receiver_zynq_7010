@@ -17,6 +17,18 @@ It answers three questions:
 
 ---
 
+**Содержание**
+
+- [1. What the design contains](#1-what-the-design-contains)
+- [2. Signal paths](#2-signal-paths)
+- [3. External pins used by the stock bitstream](#3-external-pins-used-by-the-stock-bitstream)
+- [4. Connector pinout](#4-connector-pinout)
+- [5. Multiplexer control](#5-multiplexer-control)
+- [6. Verifying on a running board](#6-verifying-on-a-running-board)
+- [7. Choosing free pins for a new output](#7-choosing-free-pins-for-a-new-output)
+- [8. Changes in this fork](#8-changes-in-this-fork)
+- [9. Pitfalls](#9-pitfalls)
+
 ## 1. What the design contains
 
 The programmable logic implements an FM receiver with three audio sources and
@@ -146,7 +158,38 @@ Expected on a working system: one card named `audio`, a playback device backed b
 DMA work; they do **not** prove that an external I2S output exists — for that,
 check the XDC file.
 
-## 7. Pitfalls
+## 7. Choosing free pins for a new output
+
+If you need to route a signal to a connector, the procedure is:
+
+1. List every pin already used in `sdr_recv.xdc`.
+2. Take the remaining pins of the connector from the board datasheet.
+3. Check each candidate in the package file (`xc7z010clg400pkg.txt`) — bank,
+   voltage, and whether it is a configuration or special-purpose pin.
+4. Exclude configuration pins (`PUDC_B`, `PROGRAM_B`, `INIT_B`, `DONE`, `MIO`).
+5. Confirm the bank voltage matches the peripheral (3.3 V for most modules).
+6. Add the pins to the XDC and rebuild the bitstream.
+
+A pin that is free in the XDC is not automatically free on the board: it may be
+wired to something else. Verify with a multimeter before connecting anything.
+
+## 8. Changes in this fork
+
+The bitstream in this repository is built with two changes against the stock
+one (the rebuild script `01_rebuild_i2s_out.tcl` lives in the project workspace
+and is not part of this repository):
+
+| Item | Stock bitstream | This fork |
+|---|---|---|
+| I2S output for an external DAC | none | J6: 5 = U14 (BCLK), 15 = U15 (LRCK), 11 = U18 (DIN); 12 = U19 spare |
+| Receiver RF antenna (LVDS) | J5: 11 = V15, 12 = W15 | J8: 15 = V16, 11 = W16 |
+| FM transmitter output | T16 = J5 pin 5 | Y19 = J8 pin 5 |
+
+Other outputs (ΔΣ on J2 and J4, I2S input on J9, LEDs) are unchanged.
+Power and ground follow the other connectors: 3.3 V on pin 16, ground on
+1, 2, 9, 10, 13, 14. Pin 18 (EN) is MIO and is not used.
+
+## 9. Pitfalls
 
 - **J9 is an input.** An I2S DAC has inputs too; two inputs never talk.
 - **The schematic symbol is not the connector.** Pin numbers in the symbol are
@@ -167,34 +210,3 @@ I2S input of a DAC.*
 
 *The antenna is a differential input. The LC tank sits between the two pins of J5;
 neither pin is grounded.*
-
-## 8. Choosing free pins for a new output
-
-If you need to route a signal to a connector, the procedure is:
-
-1. List every pin already used in `sdr_recv.xdc`.
-2. Take the remaining pins of the connector from the board datasheet.
-3. Check each candidate in the package file (`xc7z010clg400pkg.txt`) — bank,
-   voltage, and whether it is a configuration or special-purpose pin.
-4. Exclude configuration pins (`PUDC_B`, `PROGRAM_B`, `INIT_B`, `DONE`, `MIO`).
-5. Confirm the bank voltage matches the peripheral (3.3 V for most modules).
-6. Add the pins to the XDC and rebuild the bitstream.
-
-A pin that is free in the XDC is not automatically free on the board: it may be
-wired to something else. Verify with a multimeter before connecting anything.
-
-## 9. Changes in this fork
-
-The bitstream in this repository is built with two changes against the stock
-one (the rebuild script `01_rebuild_i2s_out.tcl` lives in the project workspace
-and is not part of this repository):
-
-| Item | Stock bitstream | This fork |
-|---|---|---|
-| I2S output for an external DAC | none | J6: 5 = U14 (BCLK), 15 = U15 (LRCK), 11 = U18 (DIN); 12 = U19 spare |
-| Receiver RF antenna (LVDS) | J5: 11 = V15, 12 = W15 | J8: 15 = V16, 11 = W16 |
-| FM transmitter output | T16 = J5 pin 5 | Y19 = J8 pin 5 |
-
-Other outputs (ΔΣ on J2 and J4, I2S input on J9, LEDs) are unchanged.
-Power and ground follow the other connectors: 3.3 V on pin 16, ground on
-1, 2, 9, 10, 13, 14. Pin 18 (EN) is MIO and is not used.

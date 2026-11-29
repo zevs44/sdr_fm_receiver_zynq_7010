@@ -9,6 +9,19 @@ The same script runs on the board and inside QEMU during the build. A user runs
 it with the default parameters; the pipeline runs it with `--profile qemu`,
 which skips the checks that need the FPGA and NAND.
 
+**Содержание**
+
+- [Requirements](#requirements)
+- [Checks at a glance](#checks-at-a-glance)
+- [Testing a new image on a card that was used before](#testing-a-new-image-on-a-card-that-was-used-before)
+- [Running it](#running-it)
+- [Reading the output](#reading-the-output)
+- [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
+- [Transferring the log](#transferring-the-log)
+- [Role in the build](#role-in-the-build)
+- [Updating](#updating)
+- [Limits](#limits)
+
 ## Requirements
 
 - An image built after 2026-11-26: the `files/` overlay ships the `/myscripts`
@@ -195,6 +208,13 @@ Step `03 qemu smoke` boots the built image in QEMU and runs the same script with
 therefore takes only an image whose diagnostics passed in full; there is no
 separate check set for the pipeline.
 
+## Updating
+
+A new check is added to `files/myscripts/run-diag-board.sh` together
+with a row in the table above. Scripts in the directory use the `.sh` suffix and
+mode `777`. Checks that apply to the board only must report `SKIP` in the `qemu`
+profile; otherwise every build starts failing.
+
 ## Limits
 
 - QEMU does not emulate the FPGA or NAND: radio, sound and NAND writing are
@@ -204,10 +224,3 @@ separate check set for the pipeline.
 - The diagnostics step does not write to NAND: `nand_install` runs with
   `--dry-run`; the install itself is described above.
 - Signal levels and edges are not measured by commands — a scope is required.
-
-## Updating
-
-A new check is added to `files/myscripts/run-diag-board.sh` together
-with a row in the table above. Scripts in the directory use the `.sh` suffix and
-mode `777`. Checks that apply to the board only must report `SKIP` in the `qemu`
-profile; otherwise every build starts failing.
