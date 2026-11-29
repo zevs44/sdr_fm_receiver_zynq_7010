@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+#
+# check_packages.sh — проверка, что запрошенные пакеты существуют в фидах
+# до начала сборки.
+#
+# Использование:
+#   bash scripts/check_packages.sh <каталог-openwrt> [список-пакетов]
+#   по умолчанию список — configs/required_packages.txt
+#
+# Зачем: `make defconfig` молча выбрасывает неизвестное имя пакета, а
+# check_config.sh видит только итоговый .config и сообщает «символ отсутствует».
+# Этот шаг называет причину прямо: пакета нет в индексе фидов, опечатка или
+# пакет переименован. Индекс — openwrt/tmp/.packageinfo, его создаёт prepare.
+#
+# Код возврата: 0 — все пакеты найдены, 1 — есть отсутствующие.
+# Сообщения консоли — на английском: журнал шага читают в конвейере.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OWRT="${1:-$HERE/openwrt}"
+LIST="${2:-$HERE/configs/required_packages.txt}"
+INFO="$OWRT/tmp/.packageinfo"
+
+if [ ! -f "$INFO" ]; then
+  echo "ERROR: $INFO is missing — run scripts/apply.sh first (make defconfig creates it)" >&2
+  exit 1
+fi
+if [ ! -f "$LIST" ]; then
+  echo "ERROR: package list $LIST is missing" >&2
+  exit 1
+fi
+
+echo "== package availability =="
+echo "   list:  $LIST"
+echo "   index: $INFO"
+echo
+
+checked=0
+missing=0
+while IFS= read -r pkg; do
+  case "$pkg" in
+    '' | \#*) continue ;;
+  esac
+  checked=$((checked + 1))
+  if grep -qx "Package: $pkg" "$INFO"; then
+    printf '  PASS %s\n' "$pkg"
+  else
+    missing=$((missing + 1))
+    printf '  FAIL %s is absent from the package index\n' "$pkg"
+  fi
+done < "$LIST"
+
+echo
+echo "Summary: checked $checked, missing $missing"
+if [ "$missing" -gt 0 ]; then
+  echo "ERROR: requested packages are absent from the feeds — fix the names before building." >&2
+  exit 1
+fi
+printf '%s: every requested package is present in the index.\n' PASS

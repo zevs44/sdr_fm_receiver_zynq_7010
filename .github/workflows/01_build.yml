@@ -270,8 +270,10 @@ jobs:
 
       # `make defconfig` молча выбрасывает неразрешившиеся символы: без этой
       # проверки образ собирается без нужных пакетов и CI остаётся зелёным.
-      - name: 2.11 Verify config
-        run: bash scripts/check_config.sh "./$OPENWRT_DIR" configs/zynq_antminer_s9.config
+      - name: 2.11 Verify config and packages
+        run: |
+          bash scripts/check_packages.sh "./$OPENWRT_DIR" configs/required_packages.txt
+          bash scripts/check_config.sh "./$OPENWRT_DIR" configs/zynq_antminer_s9.config
 
       - name: 2.12 Restore ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

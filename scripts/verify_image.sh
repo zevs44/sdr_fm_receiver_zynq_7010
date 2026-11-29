@@ -58,6 +58,26 @@ fi
 echo "   image: $IMG_GZ"
 echo "   archive size: $(wc -c < "$IMG_GZ") bytes"
 
+# Пакеты из configs/required_packages.txt должны попасть в образ. Manifest —
+# единственный список того, что реально установлено в rootfs; .config говорит
+# только о запросе.
+MANIFEST="$(ls "$BIN_DIR"/*.manifest 2>/dev/null | head -1 || true)"
+REQ_PKGS="$HERE/configs/required_packages.txt"
+if [ -n "$MANIFEST" ] && [ -f "$REQ_PKGS" ]; then
+  while IFS= read -r pkg; do
+    case "$pkg" in
+      '' | \#*) continue ;;
+    esac
+    if grep -q "^$pkg\([[:space:]]\| - \)" "$MANIFEST"; then
+      ok "package $pkg is in the image manifest"
+    else
+      bad "package $pkg is missing from the image manifest"
+    fi
+  done < "$REQ_PKGS"
+elif [ -z "$MANIFEST" ]; then
+  skipped "image manifest is missing — installed packages are not verified"
+fi
+
 need gzip gzip
 need sha256sum coreutils
 need sfdisk fdisk

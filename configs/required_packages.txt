@@ -1,0 +1,13 @@
+# Пакеты, которые образ обязан содержать и которые проверяются до сборки.
+# Имя — ровно как в индексе пакетов OpenWrt; одна строка — один пакет.
+mc
+mc-skins
+nano-full
+luci-mod-dashboard
+btop
+ttyd
+luci-app-ttyd
+curl
+ca-certificates
+ca-bundle
+alsa-utils-tests
