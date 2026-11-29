@@ -9,7 +9,7 @@ The same script runs on the board and inside QEMU during the build. A user runs
 it with the default parameters; the pipeline runs it with `--profile qemu`,
 which skips the checks that need the FPGA and NAND.
 
-**Содержание**
+**Contents**
 
 - [Requirements](#requirements)
 - [Checks at a glance](#checks-at-a-glance)

@@ -17,7 +17,7 @@ It answers three questions:
 
 ---
 
-**Содержание**
+**Contents**
 
 - [1. What the design contains](#1-what-the-design-contains)
 - [2. Signal paths](#2-signal-paths)

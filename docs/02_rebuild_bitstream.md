@@ -12,7 +12,7 @@ JTAG adapter.
 
 ---
 
-**Содержание**
+**Contents**
 
 - [1. When a rebuild is required](#1-when-a-rebuild-is-required)
 - [2. Requirements](#2-requirements)
