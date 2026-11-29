@@ -51,7 +51,7 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 | `0330_zynq_antminer_s9_input.patch` | кнопки `reset` (MIO47) и `ip_get` (MIO51) как `gpio-keys`, зуммер MIO39 как `s9:buzzer`, узел `adc` включён | кнопки и зуммер распаяны на плате, но не были объявлены; XADC даёт температуру кристалла |
 | `0340_zynq_disable_input_keys.patch` | выключает `CONFIG_KEYBOARD_GPIO` и `CONFIG_KEYBOARD_GPIO_POLLED` в конфиге цели | иначе встроенный драйвер забирает узел `gpio-keys` и `gpio-button-hotplug` не получает событий |
 | `0345_zynq_led_triggers.patch` | включает в конфиге ядра `LEDS_TRIGGER_DEFAULT_ON`, `TIMER`, `HEARTBEAT` | триггеров нет в конфиге цели, а пакетов для них в 25.12 не существует: без них индикаторы не включаются по умолчанию |
-| `0350_zynq_sd_card_detect.patch` | `cd-gpios` (MIO46) и `wp-gpios` (MIO50) в узле `sdhci0` | переключатели слота microSD разведены на PS; включён 2026-11-28 без замера полярности |
+| `0350_zynq_sd_card_detect.patch` | `cd-gpios` (MIO46) в узле `sdhci0` | определение карты разведено на PS; `wp-gpios` снят 2026-11-29: в QEMU линия читалась как защита записи и корень не монтировался |
 | `0400_zynq_nand_feature.patch` | добавляет признак `nand` в `FEATURES` цели | открывает штатные `ubi-utils`/`nand-utils`, скрытые за `@NAND_SUPPORT` |
 | `0500_zynq_sound_config.patch` | включает в конфиге ядра `CONFIG_SOUND` и `CONFIG_SND*`: ALSA SoC, ADI AXI-I2S, simple-card, SPDIF | без `CONFIG_SOUND` kconfig отбрасывает все `SND*` без сообщения об ошибке — звука в образе нет |
 | `0600_zynq_nand_config.patch` | включает `CONFIG_MTD_RAW_NAND`, `CONFIG_MTD_NAND_PL35X`, `CONFIG_PL353_SMC`, `CONFIG_MTD_UBI`, `CONFIG_UBIFS_FS` | драйвер NAND скрыт за `MTD_RAW_NAND`; без UBI/UBIFS `nand_install` не смонтирует том |
