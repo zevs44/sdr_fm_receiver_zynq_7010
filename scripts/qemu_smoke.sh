@@ -178,7 +178,23 @@ booted=0
 # инициализация не доходит до конца (сеть и часы отсутствуют). Готовность
 # диагностики обеспечивает цикл ожидания исполняемого файла ниже: uci-defaults
 # выставляет права во время init, и цикл дождётся их появления.
-if wait_log "procd: - init complete -|Please press Enter to activate" "$TIMEOUT"; then
+#
+# QEMU не эмулирует подтяжки MIO: кнопки объявлены активным низким уровнем
+# (флаг 0x1 в gpio-keys) и читаются как нажатые. gpio-button-hotplug сообщает
+# о нажатии при инициализации, а preinit превращает любое событие кнопки
+# в failsafe (rc.button/failsafe пишет имя кнопки в /tmp/failsafe_button).
+# На плате кнопки отпущены, поэтому это свойство эмулятора, а не дефект
+# образа (W-16). Событие приходит не всегда: всё зависит от момента загрузки
+# модуля относительно окна failsafe — отсюда редкие ложные FAIL.
+# Выход из оболочки failsafe продолжает обычную загрузку.
+if wait_log "procd: - init complete -|Please press Enter to activate|FAILSAFE MODE active" "$TIMEOUT"; then
+  if grep -qa "FAILSAFE MODE active" "$WORK/serial.log"; then
+    echo "== QEMU reports a pressed button; leaving failsafe mode =="
+    printf 'exit\n' >&3
+    sleep 2
+  fi
+fi
+if wait_log "procd: - init complete -|Please press Enter to activate" 180; then
   booted=1
 fi
 
