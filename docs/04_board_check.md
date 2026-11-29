@@ -41,7 +41,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Group | Check | Expected result | In QEMU |
 |---|---|---|---|
 | System | `/etc/openwrt_release` with `DISTRIB_ID` | the OpenWrt version is printed | yes |
-| System | `/rom` mounted as `squashfs` | read-only root with an overlay | yes |
+| System | root is `squashfs` or `ubifs`; a squashfs image mounts `/rom` and puts an overlay on `/` | read-only root with a writable overlay | yes |
 | System | `MemTotal` at least 400 000 kB | 512 MB or 1 GB | yes |
 | `/myscripts` | directory exists, mode `777` | a user may write there | yes |
 | `/myscripts` | `run-diag-board.sh` present, mode `777` | the script ships in the image | yes |

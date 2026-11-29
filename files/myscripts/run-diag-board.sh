@@ -126,16 +126,28 @@ emit "log       : ${LOG:-console only}"
 sec "1. system"
 show "openwrt_release" cat /etc/openwrt_release
 if [ -f /etc/openwrt_release ] && grep -q '^DISTRIB_ID=' /etc/openwrt_release; then
-	rel=$(sed -n 's/^DISTRIB_RELEASE=//p' /etc/openwrt_release)
+	rel=$(sed -n 's/^DISTRIB_RELEASE=//p' /etc/openwrt_release | tr -d "'\"")
 	pass "system: OpenWrt $rel"
 else
 	fail "system: /etc/openwrt_release is missing or has no DISTRIB_ID"
 fi
 root_dev=$(awk '$2 == "/" { print $1 }' /proc/mounts)
 root_fs=$(awk '$2 == "/" { print $3 }' /proc/mounts)
+rom_fs=$(awk '$2 == "/rom" { print $3 }' /proc/mounts)
 case "$root_fs" in
 	squashfs|ubifs|ext4|f2fs)
 		pass "root filesystem: $root_fs on $root_dev"
+		;;
+	overlay)
+		# squashfs-образ монтирует /rom и кладёт overlay поверх; на NAND
+		# корень — ubifs, нижний слой может отсутствовать.
+		if [ "$rom_fs" = "squashfs" ]; then
+			pass "root filesystem: overlay on $root_dev, /rom is squashfs"
+		elif [ -z "$rom_fs" ]; then
+			pass "root filesystem: overlay on $root_dev"
+		else
+			fail "root filesystem: overlay with unexpected lower layer '$rom_fs'"
+		fi
 		;;
 	*)
 		fail "root filesystem: unexpected type '$root_fs' on $root_dev"
@@ -209,7 +221,7 @@ fi
 # Индикаторы PS: узлы gpio-leds в DT работают только с kmod-leds-gpio,
 # поэтому проверяется результат — записи в /sys/class/leds.
 if [ "$PROFILE" = "qemu" ]; then
-	skip "PS LEDs: the QEMU device tree has no gpio-leds"
+	skip "PS LEDs: not checked in the QEMU profile"
 else
 	missing=""
 	for l in "s9:red:usr" "s9:green:usr" "s9:red:inner"; do
@@ -226,8 +238,8 @@ fi
 
 # Зуммер и температура кристалла: узлы в DTB платы, в дереве QEMU их нет.
 if [ "$PROFILE" = "qemu" ]; then
-	skip "buzzer: the QEMU device tree has no buzzer"
-	skip "XADC: the QEMU device tree has no xadc node"
+	skip "buzzer: not checked in the QEMU profile"
+	skip "XADC: not checked in the QEMU profile"
 else
 	if [ -e /sys/class/leds/s9:buzzer ]; then
 		pass "buzzer: /sys/class/leds/s9:buzzer"
@@ -247,10 +259,10 @@ show "input devices" cat /proc/bus/input/devices
 # Определение карты: свойство cd-gpios из патча 0350 и результат — регистрация
 # карты как mmcblk0. Полярность проверяется эффектом, а не чтением строки.
 if [ "$PROFILE" = "qemu" ]; then
-	skip "SD card detect: the QEMU device tree has no sdhci node"
+	skip "SD card detect: not checked in the QEMU profile"
 else
 	sd_node=""
-	for d in /proc/device-tree/mmc@* /proc/device-tree/sdhci@*; do
+	for d in "$DT"/mmc@* "$DT"/sdhci@*; do
 		[ -d "$d" ] || continue
 		if tr -d '\000' < "$d/compatible" 2>/dev/null | grep -q "arasan,sdhci"; then
 			sd_node="$d"
@@ -288,7 +300,7 @@ fi
 # Полярность старой индикации (led_stereo_lock = ~pilot_locked) наблюдается
 # глазами; в своём битстриме логику заменит модуль led_ctrl (решение Q2).
 if [ "$PROFILE" = "qemu" ]; then
-	skip "PL indicators: the FPGA bitstream is not emulated in QEMU"
+	skip "PL indicators: not checked in the QEMU profile"
 else
 	skip "PL indicators: driven by the bitstream on M17/M19/L19/F16 — observe visually (stereo lock, station, RDS, audio heartbeat)"
 fi
