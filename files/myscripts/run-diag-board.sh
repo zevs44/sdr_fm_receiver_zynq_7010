@@ -253,20 +253,32 @@ else
 		fail "XADC: iio device is missing (adc node is not enabled)"
 	fi
 fi
-# Кнопки: события раздаёт gpio-button-hotplug; список устройств — для сверки.
-show "input devices" cat /proc/bus/input/devices
+# Кнопки: gpio-button-hotplug не создаёт input-устройство; он разбирает узел
+# gpio-keys и рассылает hotplug-события. Поэтому проверяются узел DT, модуль
+# и файл журналирования, а не /proc/bus/input/devices.
 if [ "$PROFILE" = "qemu" ]; then
 	skip "buttons: not checked in the QEMU profile"
 else
-	if grep -q "gpio-keys" /proc/bus/input/devices 2>/dev/null; then
-		pass "buttons: gpio-keys is registered (S1 reset, S2 ip_get)"
+	btn_node="$(find "$DT" -type d -name 'gpio-keys' 2>/dev/null | head -1)"
+	if [ -n "$btn_node" ]; then
+		pass "buttons: gpio-keys node is present in the device tree"
 	else
-		fail "buttons: gpio-keys device is missing"
+		fail "buttons: gpio-keys node is missing in the device tree"
+	fi
+	if lsmod 2>/dev/null | grep -q '^gpio_button_hotplug'; then
+		pass "buttons: gpio_button_hotplug module is loaded"
+	else
+		fail "buttons: gpio_button_hotplug module is not loaded"
 	fi
 	if [ -f /etc/hotplug.d/button/00_log ]; then
 		pass "buttons: press events are logged to syslog"
 	else
 		fail "buttons: /etc/hotplug.d/button/00_log is missing"
+	fi
+	if [ -x /etc/rc.button/ip_get ]; then
+		pass "buttons: S2 ip_get handler is present"
+	else
+		fail "buttons: /etc/rc.button/ip_get is missing"
 	fi
 fi
 

@@ -85,6 +85,17 @@ else
 	skip "kernel module nft_compat is absent; b4 may report it cannot queue packets"
 fi
 
+# Установщик b4 называет эти модули рекомендованными. Их отсутствие не мешает
+# установке и запуску, но часть режимов (TProxy, socket) может не работать.
+for module in nft_tproxy nft_socket nf_conntrack_netlink; do
+	check
+	if lsmod 2>/dev/null | grep -q "^${module}"; then
+		pass "kernel module ${module}: loaded"
+	else
+		skip "kernel module ${module} is absent; the b4 installer lists it as recommended"
+	fi
+done
+
 check
 if curl -fsS --max-time 10 -o /dev/null https://raw.githubusercontent.com >/dev/null 2>&1; then
 	pass "HTTPS: raw.githubusercontent.com is reachable"

@@ -53,7 +53,7 @@ NAND, сеть и службы. Каждая проверка печатает �
 | Индикаторы | в `/sys/class/leds` есть `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; все три по умолчанию выключены | встроенный драйвер индикаторов получил узлы DTS; `s9:red:inner` активен низким уровнем (флаг `0x1`) | `SKIP` |
 | Зуммер | `/sys/class/leds/s9:buzzer` существует | пин зуммера объявлен и управляется | `SKIP` |
 | XADC | iio-устройство с именем `xadc` | узел внутреннего АЦП включён, температура кристалла читается | `SKIP` |
-| Кнопки | в `/proc/bus/input/devices` есть устройство gpio-keys; `gpio-button-hotplug` получает события `reset` и `ip_get` | кнопки работают, каждое нажатие пишется в syslog | печатается и проверяется |
+| Кнопки | в дереве устройства есть узел `gpio-keys`; модуль `gpio_button_hotplug` загружен; `/etc/rc.button/ip_get` существует | `gpio-button-hotplug` получает события `reset` и `ip_get`, каждое нажатие пишется в syslog | проверяется |
 | Дерево устройства | в `mmc@e0100000` есть `cd-gpios` | патч определения карты применён | `SKIP` |
 | Карта SD | при вставленной карте есть `/dev/mmcblk0` | определение работает, полярность `cd-gpios` верна | `SKIP` |
 | Индикаторы PL | `M17/M19/L19/F16` управляются битстримом | наблюдаются глазами: захват стерео, станция, синхронизация RDS, рабочий такт; командами вердикта нет | `SKIP` |
@@ -180,7 +180,9 @@ echo 0 > /sys/class/leds/s9:red:inner/brightness
 ## Проверка кнопок S1 и S2
 
 Обе кнопки объявлены узлами `gpio-keys`; события раздаёт `gpio-button-hotplug`,
-а `/etc/hotplug.d/button/00_log` пишет каждое событие в syslog.
+а `/etc/hotplug.d/button/00_log` пишет каждое событие в syslog. Модуль не создаёт
+устройство `/dev/input`, поэтому `/proc/bus/input/devices` остаётся пустым:
+проверка смотрит узел DT, загруженный модуль и обработчик.
 
 1. Открыть журнал: `logread -f | grep -E 'button|ip-get'`.
 2. Коротко нажать S1 (меньше 1 с): ожидаются `button reset pressed seen=0`
@@ -191,7 +193,7 @@ echo 0 > /sys/class/leds/s9:red:inner/brightness
 4. Коротко нажать S2: ожидаются `button ip_get pressed/released`, затем
    `ip-get: button released, renewing DHCP on lan` и `ip-get: address: <адрес>`.
 5. Если строк `button` нет, `run-diag-board.sh` сообщает
-   `FAIL buttons: gpio-keys device is missing` или `FAIL buttons: ...00_log is
+   `FAIL buttons: gpio-keys node is missing` или `FAIL buttons: ...00_log is
    missing`.
 
 Команды, запущенные из LuCI, пишет `/myscripts/run-logged.sh` строками
