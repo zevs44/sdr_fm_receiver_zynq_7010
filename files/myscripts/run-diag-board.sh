@@ -244,8 +244,8 @@ fi
 # Кнопки: события раздаёт gpio-button-hotplug; список устройств — для сверки.
 show "input devices" cat /proc/bus/input/devices
 
-# Определение карты и защита от записи: печатаем состояние узла sdhci, чтобы
-# журнал показывал свойства cd-gpios и wp-gpios из патча 0350.
+# Определение карты: свойство cd-gpios из патча 0350 и результат — регистрация
+# карты как mmcblk0. Полярность проверяется эффектом, а не чтением строки.
 if [ "$PROFILE" = "qemu" ]; then
 	skip "SD card detect: the QEMU device tree has no sdhci node"
 else
@@ -270,9 +270,27 @@ else
 		else
 			pass "SD card detect: not configured, SDHCI default detection is used"
 		fi
+		# Полярность проверяется результатом, а не чтением строки: если карта
+		# в слоте, ядро обязано зарегистрировать mmcblk0. При обратном уровне
+		# карта не определится ни при загрузке с неё, ни на ходу.
+		if [ -b /dev/mmcblk0 ]; then
+			pass "SD card detect: card is detected as mmcblk0 (cd-gpios polarity works)"
+		else
+			skip "SD card detect: no card detected — insert a card and re-run; if the card is in the slot, check cd-gpios polarity"
+		fi
 	else
 		fail "SD card detect: no arasan,sdhci node in the device tree"
 	fi
+fi
+
+# PL-индикаторы M17/M19/L19/F16 управляются битстримом, в Linux их нет:
+# командами проверяется только то, что PS-индикаторы их не перехватили.
+# Полярность старой индикации (led_stereo_lock = ~pilot_locked) наблюдается
+# глазами; в своём битстриме логику заменит модуль led_ctrl (решение Q2).
+if [ "$PROFILE" = "qemu" ]; then
+	skip "PL indicators: the FPGA bitstream is not emulated in QEMU"
+else
+	skip "PL indicators: driven by the bitstream on M17/M19/L19/F16 — observe visually (stereo lock, station, RDS, audio heartbeat)"
 fi
 
 # ── 4. Радиотракт ────────────────────────────────────────────────────────

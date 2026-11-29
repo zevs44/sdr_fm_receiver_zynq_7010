@@ -52,7 +52,9 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
 | Buttons | `/proc/bus/input/devices` lists the gpio-keys device | `gpio-button-hotplug` receives `reset` and `ip_get` events | printed, no verdict |
-| Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied; card events come from the socket | `SKIP` |
+| Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
+| SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
+| LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
 | Radio | `/dev/radio0` | the driver found the FPGA device | `SKIP` |
 | Sound | the `audio` card in `/proc/asound/cards` | the ALSA path and `simple-audio-card` are up | `SKIP` |
 | Sound, `--sound` | playback of a tone on J2 (PDM) | the stream opens, audio reaches the delta-sigma DAC | `SKIP` |
@@ -224,3 +226,5 @@ profile; otherwise every build starts failing.
 - The diagnostics step does not write to NAND: `nand_install` runs with
   `--dry-run`; the install itself is described above.
 - Signal levels and edges are not measured by commands — a scope is required.
+- PL indicator polarity is observed visually; the SD card detect polarity is proven
+  only by the card appearing as `/dev/mmcblk0`.
