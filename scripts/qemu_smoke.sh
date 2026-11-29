@@ -3,7 +3,12 @@
 # qemu_smoke.sh — загрузка собранного образа OpenWrt в QEMU (xilinx-zynq-a9).
 #
 # Использование:
-#   bash scripts/qemu_smoke.sh <sdcard.img.gz> [таймаут-секунд]
+#   bash scripts/qemu_smoke.sh <sdcard.img.gz> [таймаут-секунд] [скрипт-диагностики]
+#
+# Третий аргумент — необязательный путь к свежему run-diag-board.sh. Скрипт
+# кладётся в FAT-раздел готового образа и запускается оттуда: правку диагностики
+# можно проверить без пересборки. Проверяется логика скрипта, а не его упаковка
+# в образ; содержимое /myscripts при этом остаётся прежним.
 #
 # Что делает:
 #   1. распаковывает образ и находит FAT-раздел (первый раздел типа c/e);
@@ -23,8 +28,13 @@
 
 set -euo pipefail
 
-IMG_GZ="${1:?usage: qemu_smoke.sh <sdcard.img.gz> [timeout-seconds]}"
+IMG_GZ="${1:?usage: qemu_smoke.sh <sdcard.img.gz> [timeout-seconds] [diag-script]}"
 TIMEOUT="${2:-180}"
+DIAG="${3:-}"
+if [ -n "$DIAG" ] && [ ! -f "$DIAG" ]; then
+  echo "ERROR: diagnostics script '$DIAG' not found" >&2
+  exit 1
+fi
 
 for t in qemu-system-arm dumpimage mcopy sfdisk gzip; do
   command -v "$t" >/dev/null 2>&1 || { echo "ERROR: utility '$t' is missing" >&2; exit 1; }
@@ -73,6 +83,13 @@ echo "== extracting fit.itb =="
 export MTOOLS_SKIP_CHECK=1
 mcopy -i "$WORK/disk.img@@$fat_off" ::fit.itb "$WORK/fit.itb"
 dumpimage -l "$WORK/fit.itb"
+
+# Свежая диагностика кладётся рядом с fit.itb в FAT-раздел. Гостю она доступна
+# как раздел /dev/mmcblk0p1; запуск идёт через sh, права не требуются.
+if [ -n "$DIAG" ]; then
+  echo "== staging the diagnostics script into the FAT partition =="
+  mcopy -o -i "$WORK/disk.img@@$fat_off" "$DIAG" ::run-diag-board.sh
+fi
 
 echo "== extracting the kernel and DTB =="
 dumpimage -l "$WORK/fit.itb" > "$WORK/fit.list"
@@ -171,10 +188,15 @@ fi
 # применились»: успешные файлы /etc/uci-defaults удаляются в конце их обработки.
 # Поэтому ждём исчезновения наших скриптов, а не появления консоли.
 if [ "$booted" -eq 1 ]; then
-  echo "== running /myscripts/run-diag-board.sh (qemu profile) =="
   printf '\n' >&3
   sleep 1
-  printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run-diag-board.sh --profile qemu\n' >&3
+  if [ -n "$DIAG" ]; then
+    echo "== running the staged diagnostics script (qemu profile) =="
+    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/run-diag-board.sh ]; then sh /boot/run-diag-board.sh --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/run-diag-board.sh --profile qemu; fi\n' >&3
+  else
+    echo "== running /myscripts/run-diag-board.sh (qemu profile) =="
+    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run-diag-board.sh --profile qemu\n' >&3
+  fi
   wait_log 'RESULT: (PASS|FAIL)' 180 || true
 fi
 

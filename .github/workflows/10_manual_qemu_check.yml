@@ -5,8 +5,14 @@ name: 10 manual qemu check
 # Нужна, когда проверки изменились, а образ пересобирать не требуется:
 # конвейер 01_build.yml не меняется, зависимости его шагов не затрагиваются.
 #
+# diag_from_tree=true подставляет files/myscripts/run-diag-board.sh из текущей
+# ветки в FAT-раздел готового образа. Так правка диагностики проверяется без
+# пересборки; упаковка скрипта в образ при этом не проверяется — её подтверждает
+# штатный 03 qemu smoke после сборки.
+#
 # Запуск:
 #   gh workflow run 10_manual_qemu_check.yml -f run_id=<ID прогона>
+#   gh workflow run 10_manual_qemu_check.yml -f run_id=<ID> -f diag_from_tree=true
 # Код возврата шага совпадает с кодом qemu_smoke.sh: 0 — PASS, 1 — FAIL.
 
 on:
@@ -19,6 +25,10 @@ on:
         description: "QEMU boot timeout, seconds"
         required: false
         default: "300"
+      diag_from_tree:
+        description: "true = stage run-diag-board.sh from this branch into the image"
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -50,13 +60,26 @@ jobs:
       - name: 1.4 Boot in QEMU
         env:
           QEMU_LOG: serial.log
+          DIAG_FROM_TREE: ${{ inputs.diag_from_tree }}
+          TIMEOUT: ${{ inputs.timeout }}
         run: |
+          case "$DIAG_FROM_TREE" in
+            true|false) ;;
+            *)
+              echo "ERROR: diag_from_tree accepts only true or false" >&2
+              exit 1
+              ;;
+          esac
           img="$(find artifacts -type f -name '*.img.gz' | head -1)"
           if [ -z "$img" ]; then
             echo "ERROR: the artifact has no *.img.gz" >&2
             exit 1
           fi
-          bash scripts/qemu_smoke.sh "$img" "${{ inputs.timeout }}"
+          if [ "$DIAG_FROM_TREE" = "true" ]; then
+            bash scripts/qemu_smoke.sh "$img" "$TIMEOUT" files/myscripts/run-diag-board.sh
+          else
+            bash scripts/qemu_smoke.sh "$img" "$TIMEOUT"
+          fi
 
       - name: 1.5 Upload serial log
         if: always()
