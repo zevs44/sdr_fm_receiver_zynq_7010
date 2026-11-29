@@ -262,9 +262,10 @@ profile; otherwise every build starts failing.
 - QEMU does not emulate the FPGA or NAND: radio, sound and NAND writing are
   verified on the board only.
 - QEMU does not emulate the MIO pull-ups: the active-low buttons read as pressed,
-  and preinit can enter failsafe mode on the button event. The smoke step leaves
-  failsafe with `exit` and continues the boot; button behaviour itself is verified
-  on the board only.
+  and preinit can enter failsafe mode on the button event. The smoke step clears
+  the active-low flag of the `gpio-keys` buttons in its copy of the device tree,
+  so the line reads released as on the board; the rest of the tree is unchanged.
+  Button behaviour itself is verified on the board only.
 - The sound check confirms the path up to J2 (PDM). The external I2S on
   connector J6 appears only after a custom bitstream is built.
 - The diagnostics step does not write to NAND: `nand_install` runs with

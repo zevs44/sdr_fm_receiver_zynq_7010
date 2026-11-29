@@ -20,8 +20,8 @@
 # с /dev/mmcblk0p2 и доходит до init (procd). PL (радио, I2S) в QEMU не
 # эмулируется — это проверка базовой системы, а не звука.
 #
-# Зависимости: qemu-system-arm, u-boot-tools (dumpimage), mtools, fdisk,
-# gzip. Код возврата: 0 — PASS, 1 — FAIL.
+# Зависимости: qemu-system-arm, u-boot-tools (dumpimage), device-tree-compiler
+# (dtc), mtools, fdisk, gzip. Код возврата: 0 — PASS, 1 — FAIL.
 #
 # Сообщения консоли — на английском: журнал шага читают в конвейере.
 # Комментарии остаются на языке проекта.
@@ -36,7 +36,7 @@ if [ -n "$DIAG" ] && [ ! -f "$DIAG" ]; then
   exit 1
 fi
 
-for t in qemu-system-arm dumpimage mcopy sfdisk gzip; do
+for t in qemu-system-arm dumpimage dtc mcopy sfdisk gzip; do
   command -v "$t" >/dev/null 2>&1 || { echo "ERROR: utility '$t' is missing" >&2; exit 1; }
 done
 
@@ -127,6 +127,40 @@ else
 fi
 echo "   kernel: $(wc -c < "$WORK/Image") bytes, DTB: $(wc -c < "$WORK/board.dtb") bytes"
 
+# QEMU не эмулирует подтяжки MIO: кнопки объявлены активным низким уровнем
+# (флаг 0x1) и читаются как нажатые. gpio-button-hotplug сообщает о нажатии при
+# инициализации, rc.button/failsafe пишет имя кнопки в /tmp/failsafe_button,
+# и 30_failsafe_wait включает failsafe вместо обычной загрузки. На плате кнопки
+# отпущены подтяжками; это свойство эмулятора, а не дефект образа (W-16).
+# Поэтому только для QEMU у кнопок узла gpio-keys снимается активный низкий
+# уровень: отпущенная линия, как на плате. Остальное дерево не меняется;
+# поведение кнопок проверяется на плате, профиль qemu даёт SKIP.
+echo "== adapting the device tree for QEMU =="
+dtc -I dtb -O dts -o "$WORK/board.dts" "$WORK/board.dtb"
+awk '
+{
+  line = $0
+  if (inkeys) {
+    if (line ~ /gpios = <0x[0-9a-f]+ 0x[0-9a-f]+ 0x0*1>/) sub(/0x0*1>/, "0x0>", line)
+    print line
+    opens = gsub(/\{/, "{", line)
+    closes = gsub(/\}/, "}", line)
+    depth += opens - closes
+    if (depth <= 0) inkeys = 0
+    next
+  }
+  print
+  if (line ~ /^[ \t]*gpio-keys \{/) { inkeys = 1; depth = 1 }
+}
+' "$WORK/board.dts" > "$WORK/board-qemu.dts"
+adapted="$(grep -Ec 'gpios = <0x[0-9a-f]+ 0x[0-9a-f]+ 0x0>;' "$WORK/board-qemu.dts" || true)"
+if [ "${adapted:-0}" -lt 1 ]; then
+  echo "ERROR: the gpio-keys node is missing in the device tree" >&2
+  exit 1
+fi
+echo "   buttons adapted: $adapted"
+dtc -I dts -O dtb -o "$WORK/board-qemu.dtb" "$WORK/board-qemu.dts"
+
 # QEMU для arm32 грузит голый Image по 0x10000, а ядро слинковано по адресу
 # из FIT (обычно 0x8000). Заворачиваем Image в uImage с явными адресами —
 # QEMU читает их из заголовка и ставит PC правильно.
@@ -149,7 +183,7 @@ set +e
 timeout "$TIMEOUT" qemu-system-arm \
   -M xilinx-zynq-a9 -m 512 -display none -monitor none \
   -serial null -serial stdio \
-  -kernel "$WORK/kernel.uImage" -dtb "$WORK/board.dtb" \
+  -kernel "$WORK/kernel.uImage" -dtb "$WORK/board-qemu.dtb" \
   -append "console=ttyPS0,115200 root=/dev/mmcblk0p${root_part} rw rootwait" \
   -drive "file=$WORK/disk.img,format=raw,if=sd" \
   < "$FIFO" > "$WORK/serial.log" 2>&1 &
@@ -178,23 +212,7 @@ booted=0
 # инициализация не доходит до конца (сеть и часы отсутствуют). Готовность
 # диагностики обеспечивает цикл ожидания исполняемого файла ниже: uci-defaults
 # выставляет права во время init, и цикл дождётся их появления.
-#
-# QEMU не эмулирует подтяжки MIO: кнопки объявлены активным низким уровнем
-# (флаг 0x1 в gpio-keys) и читаются как нажатые. gpio-button-hotplug сообщает
-# о нажатии при инициализации, а preinit превращает любое событие кнопки
-# в failsafe (rc.button/failsafe пишет имя кнопки в /tmp/failsafe_button).
-# На плате кнопки отпущены, поэтому это свойство эмулятора, а не дефект
-# образа (W-16). Событие приходит не всегда: всё зависит от момента загрузки
-# модуля относительно окна failsafe — отсюда редкие ложные FAIL.
-# Выход из оболочки failsafe продолжает обычную загрузку.
-if wait_log "procd: - init complete -|Please press Enter to activate|FAILSAFE MODE active" "$TIMEOUT"; then
-  if grep -qa "FAILSAFE MODE active" "$WORK/serial.log"; then
-    echo "== QEMU reports a pressed button; leaving failsafe mode =="
-    printf 'exit\n' >&3
-    sleep 2
-  fi
-fi
-if wait_log "procd: - init complete -|Please press Enter to activate" 180; then
+if wait_log "procd: - init complete -|Please press Enter to activate" "$TIMEOUT"; then
   booted=1
 fi
 

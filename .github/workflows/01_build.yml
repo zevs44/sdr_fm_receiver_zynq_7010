@@ -525,7 +525,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qemu-system-arm u-boot-tools mtools fdisk
+            qemu-system-arm u-boot-tools mtools fdisk device-tree-compiler
 
       - name: 3.3 Download image artifact
         env:
