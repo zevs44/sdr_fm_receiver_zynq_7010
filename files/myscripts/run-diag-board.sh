@@ -164,6 +164,7 @@ fi
 # ── 2. Каталог пользовательских скриптов ─────────────────────────────────
 sec "2. /myscripts directory"
 # В образе нет утилит stat и hostname: права берём из ls, имя — из /proc.
+# shellcheck disable=SC2012  # ls -ld — единственный способ узнать режим в busybox
 perm_of() { ls -ld "$1" 2>/dev/null | awk '{print $1}'; }
 if [ -d /myscripts ]; then
 	perm=$(perm_of /myscripts)

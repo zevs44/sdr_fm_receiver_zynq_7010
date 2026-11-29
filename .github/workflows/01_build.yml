@@ -101,8 +101,15 @@ jobs:
           sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
           # -P SCRIPTDIR: относительные source разрешаются от каталога скрипта (W-34).
-          # Замечания уровня warning останавливают сборку (W-35).
-          shellcheck -P SCRIPTDIR -S warning scripts/*.sh 2>&1 | tee "${RUNNER_TEMP}/shellcheck.txt"
+          # Уровень style: проверяются error, warning, info и style; любое
+          # замечание останавливает сборку (W-35, решение Q18 2026-11-29).
+          shellcheck -P SCRIPTDIR -S style \
+            scripts/*.sh \
+            files/myscripts/*.sh \
+            files/etc/uci-defaults/* \
+            files/etc/rc.button/* \
+            files/etc/hotplug.d/button/* \
+            2>&1 | tee "${RUNNER_TEMP}/shellcheck.txt"
 
       - name: 1.3 Upload shellcheck report
         if: always()

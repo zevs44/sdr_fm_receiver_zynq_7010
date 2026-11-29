@@ -50,7 +50,7 @@ need() {
 
 echo "== image check =="
 
-IMG_GZ="$(ls "$BIN_DIR"/*sdcard*.img.gz 2>/dev/null | head -1 || true)"
+IMG_GZ="$(find "$BIN_DIR" -maxdepth 1 -name '*sdcard*.img.gz' -print -quit 2>/dev/null || true)"
 if [ -z "$IMG_GZ" ]; then
   echo "ERROR: no *sdcard*.img.gz in $BIN_DIR" >&2
   exit 1
@@ -61,7 +61,7 @@ echo "   archive size: $(wc -c < "$IMG_GZ") bytes"
 # Пакеты из configs/required_packages.txt должны попасть в образ. Manifest —
 # единственный список того, что реально установлено в rootfs; .config говорит
 # только о запросе.
-MANIFEST="$(ls "$BIN_DIR"/*.manifest 2>/dev/null | head -1 || true)"
+MANIFEST="$(find "$BIN_DIR" -maxdepth 1 -name '*.manifest' -print -quit 2>/dev/null || true)"
 REQ_PKGS="$HERE/configs/required_packages.txt"
 if [ -n "$MANIFEST" ] && [ -f "$REQ_PKGS" ]; then
   while IFS= read -r pkg; do

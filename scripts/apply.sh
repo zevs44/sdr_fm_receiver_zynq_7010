@@ -158,6 +158,7 @@ if [ "$(grep -c 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk" || true)" -ne 1 ]; the
   echo "   The mpd package may have been updated — check manually." >&2
   exit 1
 fi
+# shellcheck disable=SC2016  # sed script: \1 и \$(...) — литералы для sed, не для shell
 sed -i 's|^\([[:space:]]*\)\$(INSTALL_BIN) \./files/mpd\.init \$(1)/etc/init\.d/mpd|\1# /etc/init.d/mpd ставит luci-app-mympd — см. scripts/apply.sh|' "$mpd_mk"
 if grep -q 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk"; then
   echo "   ERROR: failed to remove the mpd.init install line" >&2

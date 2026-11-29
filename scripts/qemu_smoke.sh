@@ -192,9 +192,11 @@ if [ "$booted" -eq 1 ]; then
   sleep 1
   if [ -n "$DIAG" ]; then
     echo "== running the staged diagnostics script (qemu profile) =="
+    # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
     printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/run-diag-board.sh ]; then sh /boot/run-diag-board.sh --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/run-diag-board.sh --profile qemu; fi\n' >&3
   else
     echo "== running /myscripts/run-diag-board.sh (qemu profile) =="
+    # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
     printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run-diag-board.sh --profile qemu\n' >&3
   fi
   wait_log 'RESULT: (PASS|FAIL)' 180 || true
