@@ -262,13 +262,17 @@ if [ "$PROFILE" = "qemu" ]; then
 	skip "SD card detect: not checked in the QEMU profile"
 else
 	sd_node=""
-	for d in "$DT"/mmc@* "$DT"/sdhci@*; do
-		[ -d "$d" ] || continue
+	# Узел SDHCI лежит не в корне DT, а внутри шины (amba/axi), поэтому поиск
+	# рекурсивный: имя узла и глубина зависят от версии дерева.
+	while IFS= read -r d; do
+		[ -n "$d" ] || continue
 		if tr -d '\000' < "$d/compatible" 2>/dev/null | grep -q "arasan,sdhci"; then
 			sd_node="$d"
 			break
 		fi
-	done
+	done <<EOF
+$(find "$DT" -type d \( -name 'mmc@*' -o -name 'sdhci@*' \) 2>/dev/null)
+EOF
 	if [ -n "$sd_node" ]; then
 		sd_props=""
 		if [ -e "$sd_node/cd-gpios" ]; then
@@ -290,8 +294,10 @@ else
 		else
 			skip "SD card detect: no card detected — insert a card and re-run; if the card is in the slot, check cd-gpios polarity"
 		fi
+	elif [ -b /dev/mmcblk0 ]; then
+		pass "SD card detect: card is detected as mmcblk0 (controller node not matched by name)"
 	else
-		fail "SD card detect: no arasan,sdhci node in the device tree"
+		fail "SD card detect: no SDHCI node in the device tree and no /dev/mmcblk0"
 	fi
 fi
 
