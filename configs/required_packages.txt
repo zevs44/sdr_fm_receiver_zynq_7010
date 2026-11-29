@@ -11,3 +11,6 @@ curl
 ca-certificates
 ca-bundle
 alsa-utils-tests
+kmod-nft-tproxy
+kmod-nft-socket
+kmod-nf-conntrack-netlink
