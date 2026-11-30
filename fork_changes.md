@@ -131,7 +131,7 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 | MAC | локально администрируемый (`02:…`), генерируется при первой загрузке, хранится в `/etc/antminer-mac` |
 | Hostname | `owrt-zynq7010-XXXX`, где `XXXX` — последние 4 шестнадцатеричных знака MAC |
 | Кнопка `ip_get` | `files/etc/rc.button/vendor`: короткое нажатие обновляет аренду DHCP на `lan` и пишет адрес в журнал. Имя файла — событие `vendor` (ключ `0x168`), метка узла `ip_get` остаётся справочной |
-| Логирование команд LuCI | `files/usr/libexec/antminer/run_logged` — служебная обёртка, пишет `luci-command: start/finish` в syslog; в `/myscripts` не живёт, это пользовательский каталог |
+| Логирование команд LuCI | `files/usr/libexec/antminer/run_logged` — служебная обёртка, пишет `luci-command: start/finish` в syslog; через неё идут и команды DIAG, и команды `nand_install` (`packages/nand-install/files/etc/uci-defaults/90-nand-install`). В `/myscripts` обёртка не живёт: это пользовательский каталог |
 | Список фидов APK | `files/etc/uci-defaults/95_antminer_feeds` убирает локальный фид `antminer` из репозиториев: его адрес `downloads.openwrt.org/.../antminer` не существует, и `apk update` завершался ошибкой |
 | Светодиоды PS | `files/etc/uci-defaults/98_antminer_leds` выключает все три индикатора (`s9:red:usr`, `s9:green:usr`, `s9:red:inner`, trigger `none`); включение — командой или через LuCI |
 | nano | `files/etc/nanorc`: `multibuffer`, `constantshow`, подсветка из `/usr/share/nano/*.nanorc`; нумерация строк выключена и включается `Alt+N` |
