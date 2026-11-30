@@ -13,7 +13,9 @@ README. Загрузчик и битстрим — из релиза автор�
 
 ## Что получается на выходе
 
-`sdcard.img.gz` — образ для SD-карты:
+`openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz` —
+образ для SD-карты. Имя задаёт OpenWrt; конвейер добавляет к нему семь знаков
+коммита, чтобы файл сопоставлялся с прогоном.
 
 | Раздел | Содержимое |
 |---|---|
@@ -28,18 +30,18 @@ README. Загрузчик и битстрим — из релиза автор�
 
 ```bash
 lsblk                                   # найти карту, проверить /dev/sdX
-gunzip -c sdcard-v25.12.6.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+gunzip -c openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 sync
 ```
 
 `dd` не распаковывает: `gunzip -c` распаковывает образ на лету в канал. Если сначала
 записать на карту сам `.gz`, карта не загрузится. Распакованный образ занимает
-32 165 812 байт; отдельный файл — `gunzip -k sdcard-v25.12.6.img.gz`.
+32 165 812 байт; отдельный файл — `gunzip -k openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz`.
 
 **Windows — Rufus** (<https://rufus.ie>, переносная версия):
 
 1. Вставить карту, в поле **Устройство** выбрать её.
-2. **ВЫБРАТЬ** → `sdcard-v25.12.6.img.gz` (Rufus распаковывает `.gz` сам).
+2. **ВЫБРАТЬ** → `openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz` (Rufus распаковывает `.gz` сам).
 3. Схема раздела — `MBR`, целевая система — `BIOS (или UEFI-CSM)`.
 4. **СТАРТ** → подтвердить → дождаться **ГОТОВО**.
 
@@ -132,7 +134,8 @@ Workflow `.github/workflows/01_build.yml` запускается:
 - при изменениях в `packages/`, `target_patches/`, `configs/`, `files/`,
   `bootloader/`, `bitstream/`, `scripts/`, `.github/workflows/01_build.yml`.
 
-Образ и итоговый `.config` выкладываются артефактом `sdcard-<тег>`.
+Образ и итоговый `.config` выкладываются артефактом `sdcard-<тег>-<хеш>`;
+имя файла внутри тоже содержит хеш коммита (шаг `2.15 Tag image with commit`).
 `build.log`, `retry.log`, `.config`, `build-info.txt`, `patch-status.txt` и `openwrt/logs/`
 выкладываются артефактом `build-logs-<run_id>` — **всегда**, не только при падении:
 без успешного лога не с чем сравнивать.
@@ -218,8 +221,9 @@ gh workflow run 01_build.yml -f tag=v1.1.0 -f overwrite=true
 `v1.0.1` и `v1.0.2` удалены 2026-11-28 вместе с тегами: их образы не выводят звук
 на PCM5102. Следующий выпуск — `v1.0.3`. Версия OpenWrt,
 на которой собран образ, видна в заголовке описания релиза — `## OPENWRT 25.12.6` —
-и отдельной строкой в таблице. Имя файла образа по-прежнему содержит версию OpenWrt
-(`sdcard-<версия>.img.gz`), потому что её задаёт сборка.
+и отдельной строкой в таблице. Имя файла образа задаёт OpenWrt; версии OpenWrt
+в нём нет, зато конвейер добавляет семь знаков коммита
+(`openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz`).
 
 Правила, которые workflow проверяет сам:
 

@@ -411,12 +411,33 @@ jobs:
           fi
           exit $rc
 
+      # Имя образа формирует OpenWrt, коммита в нём нет; семь знаков коммита
+      # делают файл однозначно сопоставимым с прогоном (W-45). Потребители
+      # ищут по маске (*sdcard*.img.gz, *.img.gz), правок не требуется.
+      - name: 2.15 Tag image with commit
+        if: success()
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA::7}"
+          echo "SHORT_SHA=$short" >> "$GITHUB_ENV"
+          tagged=0
+          for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
+            [ -f "$f" ] || continue
+            mv "$f" "${f%.img.gz}-${short}.img.gz"
+            tagged=1
+            echo "tagged $(basename "${f%.img.gz}-${short}.img.gz")"
+          done
+          if [ "$tagged" = "0" ]; then
+            echo "ERROR: no *.img.gz to tag" >&2
+            exit 1
+          fi
+
       # Проверка не только «файл существует», но и «образ работоспособен».
-      - name: 2.15 Verify image
+      - name: 2.16 Verify image
         if: success()
         run: bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
-      - name: 2.16 Collect build info
+      - name: 2.17 Collect build info
         if: always()
         env:
           # без этого `ccache -s` читает ~/.ccache и всегда показывает ноль
@@ -450,7 +471,7 @@ jobs:
       # а мы отлаживаем именно падения: без этого шага каждая повторная сборка
       # начинается с нуля. Ключ уникален для прогона, restore-keys в шаге
       # «Restore ccache» находит самый свежий по префиксу.
-      - name: 2.17 Save ccache
+      - name: 2.18 Save ccache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -458,7 +479,7 @@ jobs:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ steps.tag.outputs.value }}-${{ github.run_id }}
 
-      - name: 2.18 Show failing logs
+      - name: 2.19 Show failing logs
         if: failure()
         run: |
           echo "===== tail of build.log ====="
@@ -475,10 +496,10 @@ jobs:
             find logs -name '*.txt' -size +0 2>/dev/null | head -20
           fi
 
-      - name: 2.19 Upload image
+      - name: 2.20 Upload image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.ARTIFACT_PREFIX }}-${{ steps.tag.outputs.value }}
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ steps.tag.outputs.value }}-${{ env.SHORT_SHA }}
           path: |
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.img.gz
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.manifest
@@ -491,7 +512,7 @@ jobs:
 
       # Логи нужны и при успехе: без базовой линии не с чем сравнивать,
       # а build.log — единственное место, куда ушёл весь вывод make world.
-      - name: 2.20 Upload build logs
+      - name: 2.21 Upload build logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
