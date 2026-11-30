@@ -1,24 +1,54 @@
 name: 83 cleanup runs
-run-name: 83 cleanup runs · ${{ inputs.dry_run == 'true' && 'dry run' || '14/30/7' }}
+run-name: 83 cleanup runs · 14/30/7
 
-# Чистка истории прогонов по W-37–W-40, W-46–W-50.
-#
-# Тело чистки живёт в Каноне (`zevs44/ai-standards`, шаблон
-# `83_cleanup_runs.yml`) и вызывается по тегу версии; копия в проект не
-# кладётся (W-50). Здесь — расписание, права и входы.
-#
-# Условие работы: reusable-workflow вызывается из приватного репозитория Канона.
-# Настройка «Accessible from repositories owned by zevs44» в Canon включена
-# (`access_level: user`), но вызов из ПУБЛИЧНОГО репозитория к приватному GitHub
-# не разрешает: проверено 2026-11-30, оба варианта ref (тег и SHA коммита) дают
-# «workflow was not found». Workflow выключен до решения Q28.
-#
-# Что сохраняется всегда: прогоны по тегам, текущий прогон, по одному последнему
-# прогону каждого итога на workflow, прогоны с записью `Source-Run: <номер>`
-# в теле релиза (включая черновик). Сроки: успешные — 14 дней, упавшие и требующие
-# разбора — 30, без диагностической ценности — 7.
+# Reusable чистка прогонов (W-37–W-40, W-46–W-50). Проект вызывает файл по тегу
+# Канона из своего 83_cleanup_runs.yml или держит копию: контракт проверяется
+# по файлу, совпадение с шаблоном не требуется (W-50, W-54).
+# Сроки: успешные success_days (14), неуспешные и требующие разбора failed_days (30),
+# шум — cancelled, skipped, neutral, stale — noise_days (7). Очистка ежедневная.
+# По одному последнему прогону каждого итога на workflow сохраняется всегда.
+# Прогоны по тегам, прогоны с записью Source-Run в теле релиза (включая черновик)
+# и прогоны-источники релизов не удаляются. Без списка релизов очистка завершается
+# ошибкой. Прежние имена days и fail_days приняты как синонимы один выпуск.
 
 on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: "Workflow file (all = every workflow in the repository)"
+        required: false
+        default: "all"
+        type: string
+      success_days:
+        description: "Keep successful runs, days"
+        required: false
+        default: "14"
+        type: string
+      failed_days:
+        description: "Keep failed and review runs, days"
+        required: false
+        default: "30"
+        type: string
+      noise_days:
+        description: "Keep cancelled, skipped, neutral and stale runs, days"
+        required: false
+        default: "7"
+        type: string
+      dry_run:
+        description: "true = show only, delete nothing"
+        required: false
+        default: "false"
+        type: string
+      days:
+        description: "Deprecated alias for success_days"
+        required: false
+        default: ""
+        type: string
+      fail_days:
+        description: "Deprecated alias for failed_days"
+        required: false
+        default: ""
+        type: string
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
@@ -43,23 +73,203 @@ on:
         description: "true = show only, delete nothing"
         required: false
         default: "false"
+      days:
+        description: "Deprecated alias for success_days"
+        required: false
+        default: ""
+      fail_days:
+        description: "Deprecated alias for failed_days"
+        required: false
+        default: ""
 
 permissions:
   actions: write
   contents: write
   issues: write
 
-# Два запуска чистки одновременно дали бы гонку при удалении (W-26).
 concurrency:
   group: cleanup-runs
   cancel-in-progress: false
 
+env:
+  TARGET_WORKFLOW: ${{ inputs.workflow || 'all' }}
+  SUCCESS_DAYS: ${{ inputs.success_days || inputs.days || '14' }}
+  FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '30' }}
+  NOISE_DAYS: ${{ inputs.noise_days || '7' }}
+  DRY_RUN: ${{ inputs.dry_run || 'false' }}
+  WINDOW_DAYS: "30"
+  WINDOW_COUNT: "14"
+
 jobs:
   cleanup:
-    uses: zevs44/ai-standards/.github/workflows/83_cleanup_runs.yml@a95473a5e23110b568d7e1e33cd183ccab40431d
-    with:
-      workflow: ${{ inputs.workflow || 'all' }}
-      success_days: ${{ inputs.success_days || '14' }}
-      failed_days: ${{ inputs.failed_days || '30' }}
-      noise_days: ${{ inputs.noise_days || '7' }}
-      dry_run: ${{ inputs.dry_run || 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 1.1 validate
+        run: |
+          for pair in "success_days:$SUCCESS_DAYS" "failed_days:$FAILED_DAYS" "noise_days:$NOISE_DAYS"; do
+            name="${pair%%:*}"
+            value="${pair#*:}"
+            case "$value" in
+              ''|*[!0-9]*)
+                echo "ERROR: $name must be an integer" >&2
+                exit 1
+                ;;
+            esac
+            if [ "$value" -lt 1 ]; then
+              echo "ERROR: $name must be at least 1" >&2
+              exit 1
+            fi
+          done
+          case "$DRY_RUN" in
+            true|false) ;;
+            *)
+              echo "ERROR: dry_run accepts only true or false" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: 1.2 checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: 2.1 read releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 500 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
+          if [ ! -s "$RUNNER_TEMP/tags.txt" ]; then
+            : > "$RUNNER_TEMP/tags.txt"
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | .body // ""' > "$RUNNER_TEMP/bodies.txt"
+          grep -oE 'Source-Run:[[:space:]]*[0-9]+' "$RUNNER_TEMP/bodies.txt" \
+            | grep -oE '[0-9]+' | sort -u > "$RUNNER_TEMP/keep_ids.txt" || true
+          : > "$RUNNER_TEMP/tag_shas.txt"
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            sha="$(git rev-list -n1 "$tag" 2>/dev/null || true)"
+            if [ -n "$sha" ]; then
+              printf '%s\n' "$sha" >> "$RUNNER_TEMP/tag_shas.txt"
+            fi
+          done < "$RUNNER_TEMP/tags.txt"
+          echo "release tags: $(wc -l < "$RUNNER_TEMP/tags.txt")"
+          echo "source runs: $(wc -l < "$RUNNER_TEMP/keep_ids.txt")"
+
+      - name: 3.1 collect runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/runs.tsv"
+          end="$(date -u +%s)"
+          for _ in $(seq 1 "$WINDOW_COUNT"); do
+            start=$((end - WINDOW_DAYS * 86400))
+            from="$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)"
+            to="$(date -u -d "@$end" +%Y-%m-%dT%H:%M:%SZ)"
+            gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100&created=${from}..${to}" \
+              --jq '.workflow_runs[] | [.id, .created_at, .name, .conclusion, .head_branch, .head_sha] | @tsv' \
+              >> "$RUNNER_TEMP/runs.tsv"
+            end="$start"
+          done
+          sort -u "$RUNNER_TEMP/runs.tsv" -o "$RUNNER_TEMP/runs.tsv"
+          echo "completed runs collected: $(wc -l < "$RUNNER_TEMP/runs.tsv")"
+
+      - name: 3.2 last runs per conclusion
+        run: |
+          set -euo pipefail
+          awk -F '\t' '
+            { key = $3 FS $4; if (!(key in last) || $2 > last[key]) { last[key] = $2; id[key] = $1 } }
+            END { for (key in id) print id[key] }
+          ' "$RUNNER_TEMP/runs.tsv" | sort -u > "$RUNNER_TEMP/last_ids.txt"
+
+      - name: 4.1 delete completed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          success_cutoff="$(date -u -d "-${SUCCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+          failed_cutoff="$(date -u -d "-${FAILED_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+          noise_cutoff="$(date -u -d "-${NOISE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+          to_delete="$RUNNER_TEMP/to_delete.tsv"
+          : > "$to_delete"
+          while IFS=$'\t' read -r id created wf conclusion branch sha; do
+            [ -n "$id" ] || continue
+            if [ "$TARGET_WORKFLOW" != "all" ] && [ "$wf" != "$TARGET_WORKFLOW" ]; then
+              continue
+            fi
+            case "$conclusion" in
+              success) cut="$success_cutoff" ;;
+              failure|timed_out|startup_failure|action_required) cut="$failed_cutoff" ;;
+              cancelled|skipped|neutral|stale) cut="$noise_cutoff" ;;
+              *) continue ;;
+            esac
+            if [[ "$created" > "$cut" || "$created" == "$cut" ]]; then
+              continue
+            fi
+            if grep -Fxq "$id" "$RUNNER_TEMP/last_ids.txt"; then
+              continue
+            fi
+            if grep -Fxq "$id" "$RUNNER_TEMP/keep_ids.txt"; then
+              continue
+            fi
+            if [[ "$branch" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              continue
+            fi
+            if grep -Fxq "$branch" "$RUNNER_TEMP/tags.txt"; then
+              continue
+            fi
+            if grep -Fxq "$sha" "$RUNNER_TEMP/tag_shas.txt"; then
+              continue
+            fi
+            if [ "$id" = "$GITHUB_RUN_ID" ]; then
+              continue
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$created" "$wf" "$conclusion" "$branch" >> "$to_delete"
+          done < "$RUNNER_TEMP/runs.tsv"
+          count="$(wc -l < "$to_delete")"
+          echo "to delete: $count"
+          deleted=0
+          while IFS=$'\t' read -r id created wf conclusion branch; do
+            [ -n "$id" ] || continue
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY-RUN  $id  $created  [$wf] $conclusion $branch"
+              continue
+            fi
+            gh run delete "$id" --repo "$GITHUB_REPOSITORY"
+            echo "deleted  $id  $created  [$wf] $conclusion $branch"
+            deleted=$((deleted + 1))
+          done < "$to_delete"
+          {
+            echo "### Actions run cleanup"
+            echo
+            echo "| Parameter | Value |"
+            echo "|---|---|"
+            echo "| workflow | \`$TARGET_WORKFLOW\` |"
+            echo "| successful older than | $SUCCESS_DAYS days |"
+            echo "| failed older than | $FAILED_DAYS days |"
+            echo "| noise older than | $NOISE_DAYS days |"
+            echo "| source runs kept | \`$RUNNER_TEMP/keep_ids.txt\` |"
+            echo "| to delete | $count |"
+            echo "| deleted | $deleted |"
+            echo "| dry run | $DRY_RUN |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 9.1 report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Cleanup runs failed"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
