@@ -6,6 +6,8 @@
 # Команды хранятся в /etc/config/luci как `config command` — так их читает
 # luci-app-commands. Установка требует свежей метки пробного запуска
 # (10 минут), поэтому порядок «dry-run, затем установка» обязателен.
+# Обе команды запускаются через /usr/libexec/antminer/run_logged: журнал
+# LuCI-команд должен охватывать все пользовательские команды, а не только DIAG.
 
 [ -x /sbin/nand_install ] || exit 0
 
@@ -15,11 +17,11 @@ fi
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='NAND: dry-run (nothing written)'
-uci -q set luci.@command[-1].command='/sbin/nand_install --dry-run'
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'NAND: dry-run' /sbin/nand_install --dry-run"
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='NAND: install (after dry-run)'
-uci -q set luci.@command[-1].command='/sbin/nand_install --yes'
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'NAND: install' /sbin/nand_install --yes"
 
 uci -q commit luci
 exit 0
