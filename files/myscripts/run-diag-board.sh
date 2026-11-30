@@ -515,14 +515,28 @@ if [ -x /usr/libexec/antminer/run_logged ]; then
 else
 	fail "LuCI commands: /usr/libexec/antminer/run_logged is missing or not executable"
 fi
-cmd_entries=$(uci -q show luci 2>/dev/null | grep -c '\.command=')
-cmd_wrapped=$(uci -q show luci 2>/dev/null | grep '\.command=' | grep -c 'run_logged')
-if [ "${cmd_entries:-0}" -eq 0 ]; then
+# Проверяются значения, а не строки вывода: каждая запись luci.@command
+# должна начинаться с обёртки. При расхождении печатается сама команда —
+# иначе неизвестно, какая запись обходит журнал (W-29).
+cmd_entries=0
+cmd_wrapped=0
+cmd_bad=""
+for sec in $(uci -q show luci 2>/dev/null | sed -n 's/^luci\.\(@command\[[0-9]*\]\)\.command=.*/\1/p'); do
+	cmd_entries=$((cmd_entries + 1))
+	case "$(uci -q get "luci.$sec.command")" in
+		/usr/libexec/antminer/run_logged*) cmd_wrapped=$((cmd_wrapped + 1)) ;;
+		*) cmd_bad="$cmd_bad $sec" ;;
+	esac
+done
+if [ "$cmd_entries" -eq 0 ]; then
 	skip "LuCI commands: no command entries configured"
 elif [ "$cmd_wrapped" -eq "$cmd_entries" ]; then
 	pass "LuCI commands: all $cmd_entries entries run through run_logged"
 else
-	fail "LuCI commands: $((cmd_entries - cmd_wrapped)) of $cmd_entries entries bypass the logging wrapper"
+	fail "LuCI commands: $((cmd_entries - cmd_wrapped)) of $cmd_entries entries bypass the logging wrapper:$cmd_bad"
+	for sec in $cmd_bad; do
+		emit "  $sec = $(uci -q get "luci.$sec.command")"
+	done
 fi
 if [ "$PROFILE" = "qemu" ]; then
 	skip "LuCI commands: syslog check is not run in the QEMU profile"
