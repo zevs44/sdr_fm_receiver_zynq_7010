@@ -1,4 +1,4 @@
-name: 01 build image
+name: 01 build
 
 # Единый конвейер: 01 lint → 02 build → 03 qemu smoke → 04 release.
 # Каждая джоба — шаг конвейера, сбои видны по номеру в списке прогона.
