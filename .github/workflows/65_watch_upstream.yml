@@ -1,4 +1,4 @@
-name: 81 watch upstream
+name: 65 watch upstream
 
 # Раз в 6 часов проверяет, не вышел ли новый стабильный релиз OpenWrt.
 # Если вышел — обновляет .openwrt-version и запускает сборку.
@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
   actions: write
+
+# Один запуск за раз: два параллельных обновления .openwrt-version дали бы
+# конфликт контекстов (W-26).
+concurrency:
+  group: watch-upstream
+  cancel-in-progress: false
 
 # ─────────────────────────────────────────────────────────────────────
 # КОНСТАНТЫ

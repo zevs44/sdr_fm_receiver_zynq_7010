@@ -118,6 +118,7 @@ jobs:
           name: shellcheck-report
           path: ${{ runner.temp }}/shellcheck.txt
           if-no-files-found: warn
+          retention-days: 30
 
       - name: 1.4 actionlint
         run: |
@@ -506,7 +507,9 @@ jobs:
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/profiles.json
             ${{ env.OPENWRT_DIR }}/.config
           if-no-files-found: error
-          retention-days: 30
+          # Артефакт прогона-источника и последней успешной сборки — не меньше
+          # 90 дней (W-46, W-39); постоянная копия результата — ассет релиза.
+          retention-days: 90
           # .config — скрытый файл; без этого флага upload-artifact его пропускает
           include-hidden-files: true
 
@@ -525,7 +528,8 @@ jobs:
             ${{ env.OPENWRT_DIR }}/.config
             ${{ env.OPENWRT_DIR }}/logs/
           if-no-files-found: ignore
-          retention-days: 7
+          # Диагностический отчёт — 30 дней (W-46).
+          retention-days: 30
           include-hidden-files: true
 
   # Шаг 03: загрузка собранного образа в QEMU (xilinx-zynq-a9) — ядро + DTB
@@ -575,7 +579,8 @@ jobs:
           name: qemu-serial-${{ github.run_id }}
           path: serial.log
           if-no-files-found: ignore
-          retention-days: 7
+          # Диагностический отчёт — 30 дней (W-46).
+          retention-days: 30
 
   # Шаг 04 конвейера: публикация GitHub Release из уже собранного образа.
   # Сам ничего не собирает: находит зелёный прогон шагов 01–03 для коммита
@@ -729,6 +734,10 @@ jobs:
             echo "| SHA-256 | \`$sha\` |"
             echo "| Build | [run $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) |"
             echo "| Verified | static image checks + a QEMU boot |"
+            echo
+            # W-47: прогон-источник фиксируется в теле релиза до публикации;
+            # по этой строке чистка сохраняет его артефакт (W-37, W-40).
+            echo "Source-Run: $RUN_ID"
             echo
             if [ -n "$prev" ]; then
               echo "## Changes since $prev"

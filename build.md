@@ -144,21 +144,29 @@ Workflow `.github/workflows/01_build.yml` запускается:
 пакете, а доводит проход и печатает **все** сломанные пакеты. Это экономит
 полный прогон (~1,5 ч) на каждый следующий дефект.
 
-`.github/workflows/81_watch_upstream.yml` раз в 6 часов проверяет новые стабильные релизы
+`.github/workflows/65_watch_upstream.yml` раз в 6 часов проверяет новые стабильные релизы
 OpenWrt: если тег новее, чем в `.openwrt-version`, **сначала проверяет, что патч-слой на него
 ложится** (клон тега + `git apply --check` каждого патча), и только потом обновляет файл и
 запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
 `.openwrt-version` не укажет на сломанную версию.
 
-`.github/workflows/80_cleanup_runs.yml` раз в сутки удаляет старые **успешные** прогоны
-(по умолчанию — `81_watch_upstream.yml`, старше 10 дней), чтобы история Actions не росла
-бесконечно. Неуспешные прогоны не удаляются никогда: это история отладки. Параметры
-(`workflow`, `older_than_days`, `dry_run`) задаются при ручном запуске; `workflow: all`
-чистит все workflow репозитория, включая собственные прошлые прогоны чистки (текущий
-прогон не удаляется никогда). GitHub считает workflow по пути файла, поэтому прогоны,
-созданные до переименований (`build.yml`, `watch-upstream.yml`, а также `02_watch-upstream.yml`,
-`03_cleanup-runs.yml`, `04_qemu-smoke.yml`, `99_watch-upstream.yml`, `02_cleanup-runs.yml`, `03_qemu-smoke.yml`,
-`02_qemu-smoke.yml`, `03_release.yml` — два последних были отдельными workflow и вошли в `01_build.yml`), к новым файлам не относятся
+`.github/workflows/83_cleanup_runs.yml` раз в сутки запускает чистку истории Actions
+по W-37: успешные прогоны хранятся 14 дней, упавшие и требующие разбора — 30,
+отменённые и пропущенные — 7. Сохраняются всегда прогоны по тегам, текущий прогон,
+по одному последнему прогону каждого итога на workflow и прогоны, названные строкой
+`Source-Run: <номер>` в теле релиза. Тело чистки живёт в Каноне
+(`zevs44/ai-standards`, `83_cleanup_runs.yml`) и вызывается по тегу версии (W-50);
+проектный файл задаёт только расписание, права и входы. Для вызова из приватного
+Канона в его настройках должен быть включён доступ «Accessible from repositories
+owned by zevs44» (Settings → Actions → General → Access); без него прогон чистки
+завершится ошибкой (Q28). Параметры (`workflow`,
+`success_days`, `failed_days`, `noise_days`, `dry_run`) задаются при ручном запуске;
+`workflow: all` чистит все workflow репозитория. GitHub считает workflow по пути файла,
+поэтому прогоны, созданные до переименований (`build.yml`, `watch-upstream.yml`,
+`02_watch-upstream.yml`, `03_cleanup-runs.yml`, `04_qemu-smoke.yml`,
+`99_watch-upstream.yml`, `02_cleanup-runs.yml`, `03_qemu-smoke.yml`, `02_qemu-smoke.yml`,
+`03_release.yml`, а также `10_manual_qemu_check.yml`, `11_inspect_artifact.yml`,
+`80_cleanup_runs.yml`, `81_watch_upstream.yml`), к новым файлам не относятся
 и под фильтр по имени файла не попадают — разово их можно удалить с `workflow: all`.
 
 `.github/workflows/01_build.yml` — единый конвейер из четырёх пронумерованных шагов:
@@ -332,9 +340,9 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Префикс артефакта | `01_build.yml` → `env.ARTIFACT_PREFIX` | `sdcard` | косметика |
 | Таймаут сборки | `01_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
 | Параллельность make | `01_build.yml` → `env.DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
-| Репозиторий для слежения | `81_watch_upstream.yml` → `env.OPENWRT_REPO` | `openwrt/openwrt` | при переходе на форк |
-| Файл версии | `81_watch_upstream.yml` → `env.VERSION_FILE` | `.openwrt-version` | почти никогда |
-| Фильтр стабильных тегов | `81_watch_upstream.yml` → `env.STABLE_TAG_REGEX` | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
+| Репозиторий для слежения | `65_watch_upstream.yml` → `env.OPENWRT_REPO` | `openwrt/openwrt` | при переходе на форк |
+| Файл версии | `65_watch_upstream.yml` → `env.VERSION_FILE` | `.openwrt-version` | почти никогда |
+| Фильтр стабильных тегов | `65_watch_upstream.yml` → `env.STABLE_TAG_REGEX` | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |
 
 Порядок перехода:

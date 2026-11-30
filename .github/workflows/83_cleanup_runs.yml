@@ -1,0 +1,64 @@
+name: 83 cleanup runs
+run-name: 83 cleanup runs · ${{ inputs.dry_run == 'true' && 'dry run' || '14/30/7' }}
+
+# Чистка истории прогонов по W-37–W-40, W-46–W-50.
+#
+# Тело чистки живёт в Каноне (`zevs44/ai-standards`, шаблон
+# `83_cleanup_runs.yml`) и вызывается по тегу версии; копия в проект не
+# кладётся (W-50). Здесь — расписание, права и входы.
+#
+# Условие работы: в настройках репозитория Канона включён доступ
+# «Accessible from repositories owned by zevs44» (Settings → Actions → General →
+# Access). Без него вызов reusable-workflow из другого репозитория не разрешается —
+# см. Q28. Падение чистки сообщается Issue шагом шаблона (W-49).
+#
+# Что сохраняется всегда: прогоны по тегам, текущий прогон, по одному последнему
+# прогону каждого итога на workflow, прогоны с записью `Source-Run: <номер>`
+# в теле релиза (включая черновик). Сроки: успешные — 14 дней, упавшие и требующие
+# разбора — 30, без диагностической ценности — 7.
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      workflow:
+        description: "Workflow file (all = every workflow in the repository)"
+        required: false
+        default: "all"
+      success_days:
+        description: "Keep successful runs, days"
+        required: false
+        default: "14"
+      failed_days:
+        description: "Keep failed and review runs, days"
+        required: false
+        default: "30"
+      noise_days:
+        description: "Keep cancelled, skipped, neutral and stale runs, days"
+        required: false
+        default: "7"
+      dry_run:
+        description: "true = show only, delete nothing"
+        required: false
+        default: "false"
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+
+# Два запуска чистки одновременно дали бы гонку при удалении (W-26).
+concurrency:
+  group: cleanup-runs
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    uses: zevs44/ai-standards/.github/workflows/83_cleanup_runs.yml@v3.23.0
+    with:
+      workflow: ${{ inputs.workflow || 'all' }}
+      success_days: ${{ inputs.success_days || '14' }}
+      failed_days: ${{ inputs.failed_days || '30' }}
+      noise_days: ${{ inputs.noise_days || '7' }}
+      dry_run: ${{ inputs.dry_run || 'false' }}

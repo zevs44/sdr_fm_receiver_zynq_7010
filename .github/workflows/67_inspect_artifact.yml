@@ -1,4 +1,4 @@
-name: 11 inspect artifact
+name: 67 inspect artifact
 
 # Разовая инспекция готового образа из указанного прогона: показать права
 # на /myscripts и состав rootfs. Запускается вручную, в конвейер не входит.
@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
   actions: read
+
+concurrency:
+  group: inspect-artifact-${{ inputs.run_id }}
+  cancel-in-progress: false
 
 jobs:
   inspect:
