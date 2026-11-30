@@ -54,17 +54,19 @@ defaults are written once by `/etc/uci-defaults/98_antminer_leds`.
 | Button | Pin | Behavior |
 |---|---|---|
 | `reset` (S1) | MIO47 | short press reboots; holding 5 s or more performs a factory reset and enters failsafe |
-| `ip_get` (S2) | MIO51 | short press renews the DHCP lease on `lan` and logs the address |
+| `ip_get` (S2) | MIO51 | short press renews the DHCP lease on `lan` and logs the address; the event is named `vendor` |
 
-Events are delivered by `gpio-button-hotplug`; the name comes from the `label`
-property of the device tree node, and `/etc/rc.button/<label>` handles it.
-Every event is also written to syslog by `/etc/hotplug.d/button/00_log`. Check:
+Events are delivered by `gpio-button-hotplug`; the event name comes from the key
+code in `linux,code` (`0x198` -> `reset`, `0x168` -> `vendor`), and procd runs
+`/etc/rc.button/<event>`. The node label (`ip_get`) is documentation only: the
+driver does not read it. Every event is also written to syslog by
+`/etc/hotplug.d/button/00_log`. Check:
 
 ```sh
 logread -f | grep -E 'button|ip-get'
 ```
 
-Commands started from LuCI are logged by `/myscripts/run-logged.sh`:
+Commands started from LuCI are logged by `/usr/libexec/antminer/run_logged`:
 `luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
 
 ## Buzzer

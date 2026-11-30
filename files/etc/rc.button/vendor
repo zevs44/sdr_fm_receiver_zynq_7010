@@ -1,5 +1,10 @@
 #!/bin/sh
-# Action for the IP_GET button (label "ip_get" in the device tree).
+# Action for button S2 (label "ip_get" in the device tree).
+#
+# The file name must match the event name, not the label: gpio-button-hotplug
+# takes the name from button_map keyed by linux,code (0x168, KEY_VENDOR ->
+# "vendor"). procd runs /etc/rc.button/<event> for every button event.
+#
 # Short press: renew the DHCP lease on lan and print the address.
 
 case "$ACTION" in

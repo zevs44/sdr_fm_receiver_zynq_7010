@@ -2,7 +2,7 @@
 # Log every gpio-button-hotplug event to syslog.
 #
 # gpio-button-hotplug calls hotplug-call button with BUTTON, ACTION and SEEN.
-# This script only writes the event; it does not change reset or ip_get
+# This script only writes the event; it does not change reset or vendor
 # behavior. Read the log with: logread -f | grep -E 'button|ip-get'.
 
 logger -t button "${BUTTON:-unknown} ${ACTION:-unknown} seen=${SEEN:-0}"

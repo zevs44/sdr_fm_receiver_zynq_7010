@@ -292,6 +292,7 @@ if [ -n "$rootfs_off" ]; then
       check_in_rootfs "etc/uci-defaults/99_antminer_setup"
       check_in_rootfs "etc/fw_env.config"
       check_in_rootfs "etc/uci-defaults/91_board_scripts"
+      check_in_rootfs "etc/uci-defaults/95_antminer_feeds"
       check_in_rootfs "etc/uci-defaults/98_antminer_leds"
       check_in_rootfs "myscripts/run-diag-board.sh"
       # Права на /myscripts в образе не проверяются: их ставит uci-defaults
@@ -309,13 +310,15 @@ if [ -n "$rootfs_off" ]; then
       # в конфиге цели zynq стоит как `=y`, то есть вкомпилирован в ядро, а не
       # собран в leds-gpio.ko. Наличие записи в /sys/class/leds проверяет
       # run-diag-board.sh на плате; здесь достаточно узлов DTB выше.
-      # Раздатчик событий кнопок: имя из DTB приходит в /etc/rc.button.
+      # Раздатчик событий кнопок: файл rc.button называется по имени события
+      # из карты linux,code (0x168 KEY_VENDOR -> vendor), label не участвует.
       if grep -qE "/lib/modules/[^/]+/gpio-button-hotplug\.ko$" "$TMP/rootfs.list"; then
         ok "rootfs: module gpio-button-hotplug.ko"
       else
         bad "rootfs: gpio-button-hotplug.ko is missing (buttons send no events)"
       fi
-      check_in_rootfs "etc/rc.button/ip_get"
+      check_in_rootfs "etc/rc.button/vendor"
+      check_in_rootfs "usr/libexec/antminer/run_logged"
       if grep -qE "/www/luci-static/resources/view/fmradio/" "$TMP/rootfs.list"; then
         ok "rootfs: LuCI fmradio view"
       else

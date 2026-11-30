@@ -110,7 +110,19 @@ if [ -d "$HERE/files/etc" ]; then
   mkdir -p "$OWRT/files/etc"
   cp -a "$HERE/files/etc/." "$OWRT/files/etc/"
   find "$OWRT/files/etc/uci-defaults" -type f -exec chmod 755 {} \; 2>/dev/null || true
+  # Хендлеры кнопок и hotplug-скрипты запускаются оболочкой: бит x нужен
+  # в образе, а не только в рабочей копии. Git на Windows бит не сохраняет.
+  find "$OWRT/files/etc/rc.button" "$OWRT/files/etc/hotplug.d" -type f -exec chmod 755 {} \; 2>/dev/null || true
   echo "   files/etc: $(( $(find "$OWRT/files/etc" -type f | wc -l) )) file(s) in the root filesystem"
+fi
+
+# Служебные файлы образа: обёртка LuCI-команд и подобное. Каталог /usr/libexec
+# в OpenWrt есть; файлы исполняемые, поэтому бит x ставится явно.
+if [ -d "$HERE/files/usr" ]; then
+  mkdir -p "$OWRT/files/usr"
+  cp -a "$HERE/files/usr/." "$OWRT/files/usr/"
+  find "$OWRT/files/usr" -type f -exec chmod 755 {} \; 2>/dev/null || true
+  echo "   files/usr: $(( $(find "$OWRT/files/usr" -type f | wc -l) )) file(s) in the root filesystem"
 fi
 
 # /myscripts: файлы кладутся в образ, а права ставит uci-defaults при первой

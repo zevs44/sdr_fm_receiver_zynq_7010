@@ -57,15 +57,17 @@ echo 1 > /sys/class/leds/s9:green:usr/brightness
 | `reset` (S1) | MIO47 | короткое нажатие — перезагрузка; удержание 5 с и более — сброс к заводским и вход в failsafe |
 | `ip_get` (S2) | MIO51 | короткое нажатие — повторная аренда DHCP на `lan`, адрес пишется в журнал |
 
-События раздаёт `gpio-button-hotplug`; имя берётся из свойства `label` в дереве
-устройства, обработчик — `/etc/rc.button/<label>`. Каждое событие пишет в syslog
+События раздаёт `gpio-button-hotplug`; имя события берётся из кода клавиши
+`linux,code` (`0x198` → `reset`, `0x168` → `vendor`), обработчик запускает procd
+по пути `/etc/rc.button/<событие>`. Метка узла (`ip_get`) — только документация:
+драйвер её не читает. Каждое событие пишет в syslog
 `/etc/hotplug.d/button/00_log`. Проверка:
 
 ```sh
 logread -f | grep -E 'button|ip-get'
 ```
 
-Команды, запущенные из LuCI, пишет `/myscripts/run-logged.sh` строками
+Команды, запущенные из LuCI, пишет `/usr/libexec/antminer/run_logged` строками
 `luci-command: start: <имя>` и `luci-command: finish: <имя> rc=<код>`.
 
 ## Зуммер

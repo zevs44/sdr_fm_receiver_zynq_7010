@@ -53,7 +53,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the built-in LED driver bound the DTS nodes; `s9:red:inner` is active-low (DTS flag `0x1`) | `SKIP` |
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
-| Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/ip_get` exists | `gpio-button-hotplug` delivers `reset` and `ip_get` events and every press is logged to syslog | checked |
+| Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog | checked |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
@@ -186,20 +186,27 @@ Both buttons are `gpio-keys` nodes; `gpio-button-hotplug` delivers events and
 create a `/dev/input` device, so `/proc/bus/input/devices` stays empty: the check
 verifies the DT node, the loaded module and the handler instead.
 
+The event name comes from the key code, not from the node label: the driver maps
+`linux,code` to a fixed name (`0x198` → `reset`, `0x168` → `vendor`) and procd
+runs `/etc/rc.button/<name>`. Button S2 is labelled `ip_get` in the device tree
+and reports as `vendor`.
+
 1. Open the log: `logread -f | grep -E 'button|ip-get'`.
 2. Press S1 briefly (under 1 s): expect `button reset pressed seen=0` and
    `button reset released seen=0`; the board reboots.
 3. Hold S1 for 5 s or more: the `seen` value reaches 5 or more; the board
    performs a factory reset and enters failsafe. This is destructive; use a
    test board only.
-4. Press S2 briefly: expect `button ip_get pressed/released`, then
+4. Press S2 briefly: expect `button vendor pressed/released`, then
    `ip-get: button released, renewing DHCP on lan` and `ip-get: address: <addr>`.
 5. If no `button` lines appear, `run-diag-board.sh` reports
    `FAIL buttons: gpio-keys node is missing` or `FAIL buttons: ...00_log is
    missing`.
 
-Commands started from LuCI are logged by `/myscripts/run-logged.sh` as
+Commands started from LuCI are logged by `/usr/libexec/antminer/run_logged` as
 `luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
+The wrapper is an image helper, not a user script; `/myscripts` stays free for
+user files. The diagnostic runs the wrapper once and checks the syslog line.
 
 ## NAND install and boot from NAND
 

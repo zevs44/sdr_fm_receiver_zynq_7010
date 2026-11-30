@@ -276,10 +276,13 @@ else
 	else
 		fail "buttons: /etc/hotplug.d/button/00_log is missing"
 	fi
-	if [ -x /etc/rc.button/ip_get ]; then
-		pass "buttons: S2 ip_get handler is present"
+	# Имя файла — имя события, а не label: gpio-button-hotplug берёт его из
+	# карты linux,code (0x168 KEY_VENDOR -> vendor). Без бита x procd хендлер
+	# не запускает, поэтому проверяется исполняемость, а не только наличие.
+	if [ -x /etc/rc.button/vendor ]; then
+		pass "buttons: S2 handler /etc/rc.button/vendor is present"
 	else
-		fail "buttons: /etc/rc.button/ip_get is missing"
+		fail "buttons: /etc/rc.button/vendor is missing or not executable"
 	fi
 fi
 
@@ -493,6 +496,44 @@ tail_log=$(logread 2>/dev/null | tail -n 15)
 if [ -n "$tail_log" ]; then
 	emit "--- logread (tail) ---"
 	emit "$tail_log"
+fi
+# Локальный фид antminer объявлен в списке репозиториев с адресом
+# downloads.openwrt.org, которого нет: apk update печатал ошибку и обрывал
+# сторонние установщики. Строку убирает /etc/uci-defaults/95_antminer_feeds.
+if grep -qs '/antminer/packages\.adb' /etc/apk/repositories.d/*.list; then
+	fail "apk repositories: the local antminer feed is still listed (apk update fails)"
+else
+	pass "apk repositories: no unreachable antminer feed"
+fi
+
+# Обёртка логирования команд LuCI — служебный файл образа (/usr/libexec),
+# а не пользовательский скрипт в /myscripts. Проверяются три вещи: файл
+# исполняемый, каждая запись luci.@command ссылается на него и фактический
+# вызов доходит до syslog (именно этого не хватало: журнал был пуст).
+if [ -x /usr/libexec/antminer/run_logged ]; then
+	pass "LuCI commands: /usr/libexec/antminer/run_logged is executable"
+else
+	fail "LuCI commands: /usr/libexec/antminer/run_logged is missing or not executable"
+fi
+cmd_entries=$(uci -q show luci 2>/dev/null | grep -c '\.command=')
+cmd_wrapped=$(uci -q show luci 2>/dev/null | grep '\.command=' | grep -c 'run_logged')
+if [ "${cmd_entries:-0}" -eq 0 ]; then
+	skip "LuCI commands: no command entries configured"
+elif [ "$cmd_wrapped" -eq "$cmd_entries" ]; then
+	pass "LuCI commands: all $cmd_entries entries run through run_logged"
+else
+	fail "LuCI commands: $((cmd_entries - cmd_wrapped)) of $cmd_entries entries bypass the logging wrapper"
+fi
+if [ "$PROFILE" = "qemu" ]; then
+	skip "LuCI commands: syslog check is not run in the QEMU profile"
+elif [ -x /usr/libexec/antminer/run_logged ]; then
+	/usr/libexec/antminer/run_logged diag-selftest /bin/true >/dev/null 2>&1
+	sleep 1
+	if logread 2>/dev/null | grep -q 'luci-command: start: diag-selftest'; then
+		pass "LuCI commands: wrapper writes to syslog"
+	else
+		fail "LuCI commands: wrapper ran but left no syslog line (logger is broken)"
+	fi
 fi
 
 # ── 9. b4 ────────────────────────────────────────────────────────────────

@@ -7,18 +7,33 @@
 # кладёт туда свои скрипты и автоматизацию. Поэтому установка только добавляет
 # недостающее — каталог не очищается, файлы не удаляются и не перезаписываются,
 # кроме одного: скрипт диагностики ставит пакет, и его обновляет пакет.
+#
+# Обёртка логирования команд LuCI — служебный файл образа, а не пользовательский:
+# он живёт в /usr/libexec/antminer/run_logged. Записи luci.@command ссылаются
+# на него; записи старых образов с /myscripts/run-logged.sh переписываются
+# миграцией ниже.
 
 [ -d /myscripts ] || mkdir -p /myscripts
 chmod 0777 /myscripts 2>/dev/null || true
 
 [ -f /myscripts/run-diag-board.sh ] || exit 0
 chmod 0777 /myscripts/run-diag-board.sh 2>/dev/null || true
-if [ -f /myscripts/run-logged.sh ]; then
-	chmod 0777 /myscripts/run-logged.sh 2>/dev/null || true
-fi
 if [ -f /myscripts/check_b4_prereqs.sh ]; then
 	chmod 0777 /myscripts/check_b4_prereqs.sh 2>/dev/null || true
 fi
+chmod 0755 /usr/libexec/antminer/run_logged 2>/dev/null || true
+
+# Миграция: обёртка переехала из /myscripts. Правим существующие записи,
+# чтобы кнопки LuCI работали после обновления образа без сброса настроек.
+uci -q show luci 2>/dev/null | grep -F "/myscripts/run-logged.sh" |
+	cut -d= -f1 |
+	while read -r key; do
+		[ -n "$key" ] || continue
+		old="$(uci -q get "$key")"
+		new="$(printf '%s' "$old" | sed 's#/myscripts/run-logged\.sh#/usr/libexec/antminer/run_logged#')"
+		[ "$new" = "$old" ] || uci -q set "$key=$new"
+	done
+uci -q commit luci
 
 if uci -q show luci 2>/dev/null | grep -qF "DIAG: board check"; then
 	exit 0
@@ -26,11 +41,11 @@ fi
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check'
-uci -q set luci.@command[-1].command="/myscripts/run-logged.sh 'DIAG: board check' /myscripts/run-diag-board.sh --log /tmp/run-diag-board.log"
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check' /myscripts/run-diag-board.sh --log /tmp/run-diag-board.log"
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check with sound'
-uci -q set luci.@command[-1].command="/myscripts/run-logged.sh 'DIAG: board check with sound' /myscripts/run-diag-board.sh --sound --log /tmp/run-diag-board.log"
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check with sound' /myscripts/run-diag-board.sh --sound --log /tmp/run-diag-board.log"
 
 uci -q commit luci
 exit 0

@@ -1,0 +1,17 @@
+#!/bin/sh
+# 95_antminer_feeds — убрать локальный фид antminer из списка репозиториев APK.
+#
+# Фид подключён на этапе сборки как src-link, его пакеты уже стоят в образе.
+# OpenWrt всё равно объявляет его адресом downloads.openwrt.org/.../antminer,
+# которого не существует: каждый `apk update` печатал
+# «unexpected end of file» и «Packages list update failed», а сторонний
+# установщик (podkop) на этом останавливался. Остальные строки не меняются,
+# повторный запуск ничего не делает.
+
+for f in /etc/apk/repositories.d/*.list; do
+	[ -f "$f" ] || continue
+	grep -q '/antminer/packages\.adb' "$f" || continue
+	sed -i '/\/antminer\/packages\.adb/d' "$f"
+done
+
+exit 0

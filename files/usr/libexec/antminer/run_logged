@@ -1,0 +1,32 @@
+#!/bin/sh
+# run_logged — run a command and write its start and finish to syslog.
+#
+# This is an image helper, not a user script: it lives in /usr/libexec and is
+# called by LuCI command buttons. User scripts belong in /myscripts.
+#
+# Usage:
+#   run_logged <name> <command> [arguments...]
+#
+# The web interface keeps its own history, but the system log is the single
+# place to see what ran, when, and with what result. Exit code is the
+# command's exit code.
+
+name="${1:-}"
+if [ -z "$name" ]; then
+	echo "ERROR: usage: run_logged <name> <command> [arguments...]" >&2
+	exit 2
+fi
+shift
+if [ "$#" -eq 0 ]; then
+	echo "ERROR: no command to run for '$name'" >&2
+	exit 2
+fi
+
+# Явная приоритетность и тег: строка должна быть видна в logread без настроек.
+logger -p user.notice -t luci-command "start: $name"
+start="$(date +%s)"
+"$@"
+rc=$?
+finish="$(date +%s)"
+logger -p user.notice -t luci-command "finish: $name rc=$rc elapsed=$((finish - start))s"
+exit "$rc"
