@@ -157,8 +157,10 @@ OpenWrt: если тег новее, чем в `.openwrt-version`, **снача�
 `Source-Run: <номер>` в теле релиза. Тело чистки живёт в Каноне
 (`zevs44/ai-standards`, `83_cleanup_runs.yml`) и вызывается по тегу версии (W-50);
 проектный файл задаёт только расписание, права и входы. Вызов проверен 2026-11-30:
-в настройках Канона включён доступ «Accessible from repositories owned by zevs44»
-(Settings → Actions → General → Access → `access_level: user`). Параметры (`workflow`,
+настройка «Accessible from repositories owned by zevs44» (`access_level: user`) включена,
+но GitHub не разрешает публичному репозиторию вызывать reusable-workflow приватного
+Канона — оба варианта ref (тег и SHA коммита) дают «workflow was not found». До решения
+Q28 workflow `83_cleanup_runs.yml` выключен. Параметры (`workflow`,
 `success_days`, `failed_days`, `noise_days`, `dry_run`) задаются при ручном запуске;
 `workflow: all` чистит все workflow репозитория. GitHub считает workflow по пути файла,
 поэтому прогоны, созданные до переименований (`build.yml`, `watch-upstream.yml`,
