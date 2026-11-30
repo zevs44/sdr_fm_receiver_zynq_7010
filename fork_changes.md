@@ -133,6 +133,9 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 | Кнопка `ip_get` | `files/etc/rc.button/vendor`: короткое нажатие обновляет аренду DHCP на `lan` и пишет адрес в журнал. Имя файла — событие `vendor` (ключ `0x168`), метка узла `ip_get` остаётся справочной |
 | Логирование команд LuCI | `files/usr/libexec/antminer/run_logged` — служебная обёртка, пишет `luci-command: start/finish` в syslog; в `/myscripts` не живёт, это пользовательский каталог |
 | Список фидов APK | `files/etc/uci-defaults/95_antminer_feeds` убирает локальный фид `antminer` из репозиториев: его адрес `downloads.openwrt.org/.../antminer` не существует, и `apk update` завершался ошибкой |
+| Светодиоды PS | `files/etc/uci-defaults/98_antminer_leds` выключает все три индикатора (`s9:red:usr`, `s9:green:usr`, `s9:red:inner`, trigger `none`); включение — командой или через LuCI |
+| nano | `files/etc/nanorc`: `multibuffer`, `constantshow`, подсветка из `/usr/share/nano/*.nanorc`; нумерация строк выключена и включается `Alt+N` |
+| Оболочка | `files/etc/profile.d/antminer.sh`: `EDITOR`, `PAGER`, `TERM` только при пустом значении, история для bash, цветные `grep`/`diff`/`ip`/`bridge` при поддержке утилитой; пакеты `grep`, `diffutils`, `less`, `ip-full`, `ip-bridge` |
 
 Проверка на плате: `uci show network`, `uci get system.@system[0].hostname`,
 `cat /etc/antminer-mac`, `ip -4 addr show eth0`.

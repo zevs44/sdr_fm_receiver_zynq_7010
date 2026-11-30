@@ -1,0 +1,7 @@
+## General Settings ##
+set multibuffer         # Open multiple files
+set constantshow        # Cursor position in the status bar
+#set linenumbers        # Show line numbers; Alt+N toggles
+
+## Syntax highlighting ##
+include /usr/share/nano/*.nanorc

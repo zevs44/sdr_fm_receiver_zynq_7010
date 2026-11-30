@@ -319,6 +319,8 @@ if [ -n "$rootfs_off" ]; then
       fi
       check_in_rootfs "etc/rc.button/vendor"
       check_in_rootfs "usr/libexec/antminer/run_logged"
+      check_in_rootfs "etc/nanorc"
+      check_in_rootfs "etc/profile.d/antminer.sh"
       if grep -qE "/www/luci-static/resources/view/fmradio/" "$TMP/rootfs.list"; then
         ok "rootfs: LuCI fmradio view"
       else
