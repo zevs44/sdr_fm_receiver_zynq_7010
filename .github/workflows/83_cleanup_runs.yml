@@ -9,8 +9,8 @@ run-name: 83 cleanup runs · ${{ inputs.dry_run == 'true' && 'dry run' || '14/30
 #
 # Условие работы: в настройках репозитория Канона включён доступ
 # «Accessible from repositories owned by zevs44» (Settings → Actions → General →
-# Access). Без него вызов reusable-workflow из другого репозитория не разрешается —
-# см. Q28. Падение чистки сообщается Issue шагом шаблона (W-49).
+# Access). Вызов привязан к коммиту тега v3.23.0: для приватного вызываемого
+# репозитория GitHub надёжнее разрешает полный SHA, чем имя тега (Q28).
 #
 # Что сохраняется всегда: прогоны по тегам, текущий прогон, по одному последнему
 # прогону каждого итога на workflow, прогоны с записью `Source-Run: <номер>`
@@ -55,7 +55,7 @@ concurrency:
 
 jobs:
   cleanup:
-    uses: zevs44/ai-standards/.github/workflows/83_cleanup_runs.yml@v3.23.0
+    uses: zevs44/ai-standards/.github/workflows/83_cleanup_runs.yml@1691644928ad2d8af6193c9de902c745c338d454
     with:
       workflow: ${{ inputs.workflow || 'all' }}
       success_days: ${{ inputs.success_days || '14' }}
