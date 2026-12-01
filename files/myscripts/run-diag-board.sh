@@ -293,29 +293,33 @@ fi
 
 # Определение карты: свойство cd-gpios из патча 0350 и результат — регистрация
 # карты как mmcblk0. Полярность проверяется эффектом, а не чтением строки.
+# В DTB есть и выключенный sdhci1: поиск не обрывается на первом совпадении,
+# иначе свойства слота не находятся (журнал 2f3eb7b: «not configured» при
+# работающем CD — ядро печатает «sdhci-arasan e0100000.mmc: Got CD GPIO»).
 if [ "$PROFILE" = "qemu" ]; then
 	skip "SD card detect: not checked in the QEMU profile"
 else
-	sd_node=""
-	# Узел SDHCI лежит не в корне DT, а внутри шины (amba/axi), поэтому поиск
-	# рекурсивный: имя узла и глубина зависят от версии дерева.
+	sd_nodes="$(find "$DT" -type d \( -name 'mmc@*' -o -name 'sdhci@*' \) 2>/dev/null)"
+	sd_found=""
+	sd_props=""
 	while IFS= read -r d; do
 		[ -n "$d" ] || continue
-		if tr -d '\000' < "$d/compatible" 2>/dev/null | grep -q "arasan,sdhci"; then
-			sd_node="$d"
-			break
+		tr -d '\000' < "$d/compatible" 2>/dev/null | grep -q "arasan,sdhci" || continue
+		if [ -e "$d/status" ] &&
+			! tr -d '\000' < "$d/status" | grep -qx 'okay\|ok'; then
+			continue
 		fi
-	done <<EOF
-$(find "$DT" -type d \( -name 'mmc@*' -o -name 'sdhci@*' \) 2>/dev/null)
-EOF
-	if [ -n "$sd_node" ]; then
-		sd_props=""
-		if [ -e "$sd_node/cd-gpios" ]; then
+		sd_found="yes"
+		if [ -e "$d/cd-gpios" ]; then
 			sd_props="cd-gpios"
 		fi
-		if [ -e "$sd_node/wp-gpios" ]; then
+		if [ -e "$d/wp-gpios" ]; then
 			sd_props="$sd_props wp-gpios"
 		fi
+	done <<EOF
+$sd_nodes
+EOF
+	if [ -n "$sd_found" ]; then
 		if [ -n "$sd_props" ]; then
 			pass "SD card detect: ${sd_props} configured in the device tree"
 		else
