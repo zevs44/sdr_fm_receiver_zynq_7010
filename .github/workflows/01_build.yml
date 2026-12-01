@@ -236,23 +236,24 @@ jobs:
               failed=1
             fi
           }
-          check_patched target/linux/$TARGET/image/Makefile
-          check_patched target/linux/$TARGET/base-files/etc/board.d/02_network
-          check_patched target/linux/$TARGET/patches/0001-dts-add-antminer-s9.patch
-          check_patched target/linux/$TARGET/patches/0002-dts-antminer-s9-led-aliases.patch
+          tl="target/linux/$TARGET"
+          check_patched "$tl/image/Makefile"
+          check_patched "$tl/base-files/etc/board.d/02_network"
+          check_patched "$tl/patches/0001-dts-add-antminer-s9.patch"
+          check_patched "$tl/patches/0002-dts-antminer-s9-led-aliases.patch"
 
           # Файлы, которые создают или меняют наши патчи 0300–0600.
           # check_patched ловит «патч не лёг», check_content — «лёг, но не то».
-          check_patched target/linux/$TARGET/patches/0003-dts-antminer-s9-pl.patch
-          check_patched target/linux/$TARGET/patches/0004-dts-antminer-s9-nand.patch
-          check_patched target/linux/$TARGET/patches/0005-dts-antminer-s9-led.patch
-          check_patched target/linux/$TARGET/patches/0006-dts-antminer-s9-input.patch
-          check_patched target/linux/$TARGET/patches/0007-dts-antminer-s9-sd-detect.patch
-          check_patched target/linux/$TARGET/Makefile
+          check_patched "$tl/patches/0003-dts-antminer-s9-pl.patch"
+          check_patched "$tl/patches/0004-dts-antminer-s9-nand.patch"
+          check_patched "$tl/patches/0005-dts-antminer-s9-led.patch"
+          check_patched "$tl/patches/0006-dts-antminer-s9-input.patch"
+          check_patched "$tl/patches/0007-dts-antminer-s9-sd-detect.patch"
+          check_patched "$tl/Makefile"
           # Имя конфига ядра зависит от версии: config-6.12, config-6.18 и т. д.
-          kconf="$(find target/linux/$TARGET -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1)"
+          kconf="$(find "$tl" -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1)"
           if [ -z "$kconf" ]; then
-            echo "ERROR: no config-6.* in target/linux/$TARGET" >&2
+            echo "ERROR: no config-6.* in $tl" >&2
             failed=1
           else
             check_patched "$kconf"
@@ -265,16 +266,16 @@ jobs:
               failed=1
             fi
           }
-          check_content target/linux/$TARGET/patches/0003-dts-antminer-s9-pl.patch "fm-radio@43c60000"
-          check_content target/linux/$TARGET/patches/0004-dts-antminer-s9-nand.patch 'label = "uboot_env"'
-          check_content target/linux/$TARGET/patches/0007-dts-antminer-s9-sd-detect.patch "cd-gpios"
+          check_content "$tl/patches/0003-dts-antminer-s9-pl.patch" "fm-radio@43c60000"
+          check_content "$tl/patches/0004-dts-antminer-s9-nand.patch" 'label = "uboot_env"'
+          check_content "$tl/patches/0007-dts-antminer-s9-sd-detect.patch" "cd-gpios"
           if [ -n "$kconf" ]; then
             check_content "$kconf" "CONFIG_SOUND=y"
             check_content "$kconf" "CONFIG_SND_SOC_ADI_AXI_I2S=y"
             check_content "$kconf" "CONFIG_MTD_RAW_NAND=y"
             check_content "$kconf" "CONFIG_MTD_NAND_PL35X=y"
           fi
-          check_content target/linux/$TARGET/Makefile "nand"
+          check_content "$tl/Makefile" "nand"
 
           git status --short > "$GITHUB_WORKSPACE/patch-status.txt"
           exit $failed
@@ -600,7 +601,7 @@ jobs:
     # `!cancelled()`, а не на успехе соседей. Качество образа проверяет не эта
     # зависимость, а поиск зелёного прогона шагов 01–03 ниже: релиз публикует
     # только образ, прошедший проверку образа и QEMU в своём прогоне.
-    needs: qemu
+    needs: [lint, qemu]
     if: ${{ !cancelled() && needs.lint.result != 'failure' && inputs.package == '' && (github.ref_type == 'tag' || inputs.tag != '' || inputs.release_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
