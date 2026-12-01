@@ -273,6 +273,11 @@ else
 	fi
 	if [ -f /etc/hotplug.d/button/00_log ]; then
 		pass "buttons: press events are logged to syslog"
+		if grep -q '/dev/console' /etc/hotplug.d/button/00_log 2>/dev/null; then
+			pass "buttons: press events are copied to the UART"
+		else
+			fail "buttons: /etc/hotplug.d/button/00_log does not write to /dev/console"
+		fi
 	else
 		fail "buttons: /etc/hotplug.d/button/00_log is missing"
 	fi

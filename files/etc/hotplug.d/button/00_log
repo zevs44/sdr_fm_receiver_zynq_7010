@@ -1,9 +1,16 @@
 #!/bin/sh
-# Log every gpio-button-hotplug event to syslog.
+# Log every gpio-button-hotplug event to syslog and to the board UART.
 #
 # gpio-button-hotplug calls hotplug-call button with BUTTON, ACTION and SEEN.
 # This script only writes the event; it does not change reset or vendor
-# behavior. Read the log with: logread -f | grep -E 'button|ip-get'.
+# behavior. logd does not mirror syslog to the console, so the UART copy is
+# written to /dev/console (console=ttyPS0 in uEnv.txt) directly.
+#
+# Read the log with: logread -f | grep -E 'button|ip-get'.
 
+msg="button: ${BUTTON:-unknown} ${ACTION:-unknown} seen=${SEEN:-0}"
 logger -t button "${BUTTON:-unknown} ${ACTION:-unknown} seen=${SEEN:-0}"
+if [ -w /dev/console ]; then
+	printf '%s\n' "$msg" > /dev/console 2>/dev/null || true
+fi
 exit 0

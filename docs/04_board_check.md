@@ -54,7 +54,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the built-in LED driver bound the DTS nodes; `s9:red:inner` is active-low (DTS flag `0x1`) | `SKIP` |
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
-| Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog | checked |
+| Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | checked |
 | LuCI commands | the wrapper is executable, every `luci.@command` entry starts with it, a self-test call reaches syslog | custom commands from the web interface are logged | yes (syslog part `SKIP`) |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
@@ -202,7 +202,8 @@ brightness is overwritten. Turn the trigger off first:
 ## Checking buttons S1 and S2
 
 Both buttons are `gpio-keys` nodes; `gpio-button-hotplug` delivers events and
-`/etc/hotplug.d/button/00_log` writes every event to syslog. The module does not
+`/etc/hotplug.d/button/00_log` writes every event to syslog and to the serial
+console (`/dev/console`, UART `ttyPS0`). The module does not
 create a `/dev/input` device, so `/proc/bus/input/devices` stays empty: the check
 verifies the DT node, the loaded module and the handler instead.
 
@@ -211,7 +212,8 @@ The event name comes from the key code, not from the node label: the driver maps
 runs `/etc/rc.button/<name>`. Button S2 is labelled `ip_get` in the device tree
 and reports as `vendor`.
 
-1. Open the log: `logread -f | grep -E 'button|ip-get'`.
+1. Open the log: `logread -f | grep -E 'button|ip-get'`, or watch the UART
+   console: every event also appears there as `button: <name> <action> seen=<n>`.
 2. Press S1 briefly (under 1 s): expect `button reset pressed seen=0` and
    `button reset released seen=0`; the board reboots.
 3. Hold S1 for 5 s or more: the `seen` value reaches 5 or more; the board

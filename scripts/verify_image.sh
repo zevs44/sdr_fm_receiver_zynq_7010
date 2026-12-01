@@ -320,6 +320,7 @@ if [ -n "$rootfs_off" ]; then
         bad "rootfs: gpio-button-hotplug.ko is missing (buttons send no events)"
       fi
       check_in_rootfs "etc/rc.button/vendor"
+      check_in_rootfs "etc/hotplug.d/button/00_log"
       check_in_rootfs "usr/libexec/antminer/run_logged"
       check_in_rootfs "etc/nanorc"
       check_in_rootfs "etc/profile.d/antminer.sh"
