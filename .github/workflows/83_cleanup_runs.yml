@@ -1,5 +1,5 @@
 name: 83 cleanup runs
-run-name: 83 cleanup runs · 14/30/7
+run-name: 83 cleanup runs · ${{ inputs.success_days }}/${{ inputs.failed_days }}/${{ inputs.noise_days }}
 
 # Reusable чистка прогонов (W-37–W-40, W-46–W-50). Проект вызывает файл по тегу
 # Канона из своего 83_cleanup_runs.yml или держит копию: контракт проверяется
@@ -130,7 +130,7 @@ jobs:
           esac
 
       - name: 1.2 checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -172,7 +172,7 @@ jobs:
             to="$(date -u -d "@$end" +%Y-%m-%dT%H:%M:%SZ)"
             gh api --paginate \
               "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100&created=${from}..${to}" \
-              --jq '.workflow_runs[] | [.id, .created_at, .name, .conclusion, .head_branch, .head_sha] | @tsv' \
+              --jq '.workflow_runs[] | [.id, .created_at, .path, .conclusion, .head_branch, .head_sha] | @tsv' \
               >> "$RUNNER_TEMP/runs.tsv"
             end="$start"
           done
@@ -199,8 +199,11 @@ jobs:
           : > "$to_delete"
           while IFS=$'\t' read -r id created wf conclusion branch sha; do
             [ -n "$id" ] || continue
-            if [ "$TARGET_WORKFLOW" != "all" ] && [ "$wf" != "$TARGET_WORKFLOW" ]; then
-              continue
+            if [ "$TARGET_WORKFLOW" != "all" ]; then
+              case "$wf" in
+                "$TARGET_WORKFLOW" | *"/$TARGET_WORKFLOW") ;;
+                *) continue ;;
+              esac
             fi
             case "$conclusion" in
               success) cut="$success_cutoff" ;;

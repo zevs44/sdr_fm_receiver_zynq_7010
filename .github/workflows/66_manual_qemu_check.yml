@@ -94,4 +94,5 @@ jobs:
           name: manual-qemu-serial-${{ github.run_id }}
           path: serial.log
           if-no-files-found: ignore
-          retention-days: 7
+          # Диагностический отчёт — 30 дней (W-46).
+          retention-days: 30

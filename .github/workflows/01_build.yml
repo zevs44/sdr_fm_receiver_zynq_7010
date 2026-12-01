@@ -45,6 +45,7 @@ on:
       - "bootloader/**"
       - "bitstream/**"
       - "scripts/**"
+      - ".openwrt-version"
       - ".github/workflows/01_build.yml"
     tags: ["v*"]
 
@@ -102,7 +103,7 @@ jobs:
           shellcheck --version
           # -P SCRIPTDIR: относительные source разрешаются от каталога скрипта (W-34).
           # Уровень style: проверяются error, warning, info и style; любое
-          # замечание останавливает сборку (W-35, решение Q18 2026-11-29).
+          # замечание останавливает сборку (W-35).
           shellcheck -P SCRIPTDIR -S style \
             scripts/*.sh \
             files/myscripts/*.sh \
@@ -235,21 +236,23 @@ jobs:
               failed=1
             fi
           }
-          check_patched target/linux/zynq/image/Makefile
-          check_patched target/linux/zynq/base-files/etc/board.d/02_network
-          check_patched target/linux/zynq/patches/0001-dts-add-antminer-s9.patch
-          check_patched target/linux/zynq/patches/0002-dts-antminer-s9-led-aliases.patch
+          check_patched target/linux/$TARGET/image/Makefile
+          check_patched target/linux/$TARGET/base-files/etc/board.d/02_network
+          check_patched target/linux/$TARGET/patches/0001-dts-add-antminer-s9.patch
+          check_patched target/linux/$TARGET/patches/0002-dts-antminer-s9-led-aliases.patch
 
           # Файлы, которые создают или меняют наши патчи 0300–0600.
           # check_patched ловит «патч не лёг», check_content — «лёг, но не то».
-          check_patched target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch
-          check_patched target/linux/zynq/patches/0004-dts-antminer-s9-nand.patch
-          check_patched target/linux/zynq/patches/0007-dts-antminer-s9-sd-detect.patch
-          check_patched target/linux/zynq/Makefile
+          check_patched target/linux/$TARGET/patches/0003-dts-antminer-s9-pl.patch
+          check_patched target/linux/$TARGET/patches/0004-dts-antminer-s9-nand.patch
+          check_patched target/linux/$TARGET/patches/0005-dts-antminer-s9-led.patch
+          check_patched target/linux/$TARGET/patches/0006-dts-antminer-s9-input.patch
+          check_patched target/linux/$TARGET/patches/0007-dts-antminer-s9-sd-detect.patch
+          check_patched target/linux/$TARGET/Makefile
           # Имя конфига ядра зависит от версии: config-6.12, config-6.18 и т. д.
-          kconf="$(find target/linux/zynq -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort | tail -1)"
+          kconf="$(find target/linux/$TARGET -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1)"
           if [ -z "$kconf" ]; then
-            echo "ERROR: no config-6.* in target/linux/zynq" >&2
+            echo "ERROR: no config-6.* in target/linux/$TARGET" >&2
             failed=1
           else
             check_patched "$kconf"
@@ -262,16 +265,16 @@ jobs:
               failed=1
             fi
           }
-          check_content target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch "fm-radio@43c60000"
-          check_content target/linux/zynq/patches/0004-dts-antminer-s9-nand.patch 'label = "uboot_env"'
-          check_content target/linux/zynq/patches/0007-dts-antminer-s9-sd-detect.patch "cd-gpios"
+          check_content target/linux/$TARGET/patches/0003-dts-antminer-s9-pl.patch "fm-radio@43c60000"
+          check_content target/linux/$TARGET/patches/0004-dts-antminer-s9-nand.patch 'label = "uboot_env"'
+          check_content target/linux/$TARGET/patches/0007-dts-antminer-s9-sd-detect.patch "cd-gpios"
           if [ -n "$kconf" ]; then
             check_content "$kconf" "CONFIG_SOUND=y"
-            check_content "$kconf" "CONFIG_SND_SOC_ADI_AXI_I2S"
+            check_content "$kconf" "CONFIG_SND_SOC_ADI_AXI_I2S=y"
             check_content "$kconf" "CONFIG_MTD_RAW_NAND=y"
             check_content "$kconf" "CONFIG_MTD_NAND_PL35X=y"
           fi
-          check_content target/linux/zynq/Makefile "nand"
+          check_content target/linux/$TARGET/Makefile "nand"
 
           git status --short > "$GITHUB_WORKSPACE/patch-status.txt"
           exit $failed
@@ -416,7 +419,7 @@ jobs:
       # делают файл однозначно сопоставимым с прогоном (W-45). Потребители
       # ищут по маске (*sdcard*.img.gz, *.img.gz), правок не требуется.
       - name: 2.15 Tag image with commit
-        if: success()
+        if: success() && inputs.package == ''
         run: |
           set -euo pipefail
           short="${GITHUB_SHA::7}"
@@ -435,7 +438,7 @@ jobs:
 
       # Проверка не только «файл существует», но и «образ работоспособен».
       - name: 2.16 Verify image
-        if: success()
+        if: success() && inputs.package == ''
         run: bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
       - name: 2.17 Collect build info
@@ -498,6 +501,7 @@ jobs:
           fi
 
       - name: 2.20 Upload image
+        if: success() && inputs.package == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-${{ steps.tag.outputs.value }}-${{ env.SHORT_SHA }}
@@ -538,7 +542,7 @@ jobs:
   qemu:
     name: 03 qemu smoke
     needs: build
-    if: ${{ github.ref_type != 'tag' && inputs.release_run_id == '' && inputs.tag == '' }}
+    if: ${{ github.ref_type != 'tag' && inputs.release_run_id == '' && inputs.tag == '' && inputs.package == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -597,7 +601,7 @@ jobs:
     # зависимость, а поиск зелёного прогона шагов 01–03 ниже: релиз публикует
     # только образ, прошедший проверку образа и QEMU в своём прогоне.
     needs: qemu
-    if: ${{ !cancelled() && (github.ref_type == 'tag' || inputs.tag != '' || inputs.release_run_id != '') }}
+    if: ${{ !cancelled() && needs.lint.result != 'failure' && inputs.package == '' && (github.ref_type == 'tag' || inputs.tag != '' || inputs.release_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
