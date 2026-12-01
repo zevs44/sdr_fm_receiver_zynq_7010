@@ -38,12 +38,12 @@ echo
 
 checked=0
 missing=0
-while IFS= read -r pkg; do
+while IFS= read -r pkg || [ -n "$pkg" ]; do
   case "$pkg" in
     '' | \#*) continue ;;
   esac
   checked=$((checked + 1))
-  if grep -qx "Package: $pkg" "$INFO"; then
+  if grep -Fqx "Package: $pkg" "$INFO"; then
     printf '  PASS %s\n' "$pkg"
   else
     missing=$((missing + 1))

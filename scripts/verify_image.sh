@@ -50,7 +50,7 @@ need() {
 
 echo "== image check =="
 
-IMG_GZ="$(find "$BIN_DIR" -maxdepth 1 -name '*sdcard*.img.gz' -print -quit 2>/dev/null || true)"
+IMG_GZ="$(find "$BIN_DIR" -maxdepth 1 -name '*sdcard*.img.gz' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)"
 if [ -z "$IMG_GZ" ]; then
   echo "ERROR: no *sdcard*.img.gz in $BIN_DIR" >&2
   exit 1
@@ -60,11 +60,12 @@ echo "   archive size: $(wc -c < "$IMG_GZ") bytes"
 
 # Пакеты из configs/required_packages.txt должны попасть в образ. Manifest —
 # единственный список того, что реально установлено в rootfs; .config говорит
-# только о запросе.
-MANIFEST="$(find "$BIN_DIR" -maxdepth 1 -name '*.manifest' -print -quit 2>/dev/null || true)"
+# только о запросе. Отсутствие манифеста — провал: иначе проверка пакетов
+# молча пропускается на новом расположении артефактов.
+MANIFEST="$(find "$BIN_DIR" -maxdepth 1 -name '*.manifest' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)"
 REQ_PKGS="$HERE/configs/required_packages.txt"
 if [ -n "$MANIFEST" ] && [ -f "$REQ_PKGS" ]; then
-  while IFS= read -r pkg; do
+  while IFS= read -r pkg || [ -n "$pkg" ]; do
     case "$pkg" in
       '' | \#*) continue ;;
     esac
@@ -75,7 +76,7 @@ if [ -n "$MANIFEST" ] && [ -f "$REQ_PKGS" ]; then
     fi
   done < "$REQ_PKGS"
 elif [ -z "$MANIFEST" ]; then
-  skipped "image manifest is missing — installed packages are not verified"
+  bad "image manifest is missing — installed packages cannot be verified"
 fi
 
 need gzip gzip
@@ -295,6 +296,7 @@ if [ -n "$rootfs_off" ]; then
       check_in_rootfs "etc/uci-defaults/95_antminer_feeds"
       check_in_rootfs "etc/uci-defaults/98_antminer_leds"
       check_in_rootfs "myscripts/run-diag-board.sh"
+      check_in_rootfs "myscripts/run-read-temperature.sh"
       # Права на /myscripts в образе не проверяются: их ставит uci-defaults
       # при первой загрузке (91_board_scripts), а в рантайме — сама диагностика
       # (run-diag-board.sh) и шаг 03 qemu smoke. Разбор режимов в squashfs

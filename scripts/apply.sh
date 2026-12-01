@@ -101,6 +101,10 @@ if [ -f "$HERE/bitstream/system.bit.gz" ]; then
 else
   echo "   no bitstream — the image will be built without PL (fpga loadb will not work)"
 fi
+if [ ! -f "$HERE/files/uEnv.txt" ]; then
+  echo "ERROR: files/uEnv.txt is missing — the image will not boot from the card" >&2
+  exit 1
+fi
 cp "$HERE/files/uEnv.txt" "$OWRT/antminer/uEnv.txt"
 echo "   uEnv.txt: copied"
 
@@ -138,6 +142,15 @@ fi
 
 echo "== 3. author feeds =="
 cd "$OWRT"
+if [ ! -f feeds.conf.default ]; then
+  echo "   ERROR: feeds.conf.default is missing — the OpenWrt tree is incomplete." >&2
+  echo "   Do not create it by hand: official feeds would be lost." >&2
+  exit 1
+fi
+if [ -f feeds.conf ]; then
+  echo "   WARNING: feeds.conf exists; it takes precedence over feeds.conf.default." >&2
+  echo "   Add 'src-link antminer $HERE/packages' to feeds.conf manually if the build needs it." >&2
+fi
 if ! grep -q '^src-link antminer ' feeds.conf.default 2>/dev/null; then
   echo "src-link antminer $HERE/packages" >> feeds.conf.default
   echo "   src-link antminer -> $HERE/packages added"
@@ -165,18 +178,21 @@ if [ ! -f "$mpd_mk" ]; then
   echo "   ERROR: $mpd_mk is missing — the packages feed is not installed" >&2
   exit 1
 fi
-if [ "$(grep -c 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk" || true)" -ne 1 ]; then
+if grep -q 'mpd — см. scripts/apply.sh' "$mpd_mk"; then
+  echo "   ok  mpd-full is already patched"
+elif [ "$(grep -c 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk" || true)" -ne 1 ]; then
   echo "   ERROR: exactly one mpd.init install line was not found in $mpd_mk" >&2
   echo "   The mpd package may have been updated — check manually." >&2
   exit 1
+else
+  # shellcheck disable=SC2016  # sed script: \1 и \$(...) — литералы для sed, не для shell
+  sed -i 's|^\([[:space:]]*\)\$(INSTALL_BIN) \./files/mpd\.init \$(1)/etc/init\.d/mpd|\1# /etc/init.d/mpd ставит luci-app-mympd — см. scripts/apply.sh|' "$mpd_mk"
+  if grep -q 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk"; then
+    echo "   ERROR: failed to remove the mpd.init install line" >&2
+    exit 1
+  fi
+  echo "   ok  mpd-full no longer installs /etc/init.d/mpd"
 fi
-# shellcheck disable=SC2016  # sed script: \1 и \$(...) — литералы для sed, не для shell
-sed -i 's|^\([[:space:]]*\)\$(INSTALL_BIN) \./files/mpd\.init \$(1)/etc/init\.d/mpd|\1# /etc/init.d/mpd ставит luci-app-mympd — см. scripts/apply.sh|' "$mpd_mk"
-if grep -q 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk"; then
-  echo "   ERROR: failed to remove the mpd.init install line" >&2
-  exit 1
-fi
-echo "   ok  mpd-full no longer installs /etc/init.d/mpd"
 
 echo "== 4. configuration =="
 cp "$CFG" .config

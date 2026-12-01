@@ -55,7 +55,7 @@ echo "   requested: $REQ"
 echo "   resulting: $CONF"
 echo
 
-while IFS= read -r line; do
+while IFS= read -r line || [ -n "$line" ]; do
   if [[ "$line" == "# CONFIG_"*" is not set" ]]; then
     # так OpenWrt записывает выключенные символы
     key="${line#\# }"
@@ -83,6 +83,11 @@ while IFS= read -r line; do
     if grep -qx "$key=n" "$CONF" || grep -qx "# $key is not set" "$CONF"; then
       continue
     fi
+    # Символ, удалённый из нового релиза, тоже «выключен»: строки нет вовсе.
+    # Расхождением считается только явно включённое значение.
+    if ! grep -q -E "^${key}=" "$CONF"; then
+      continue
+    fi
     got="$(grep -m1 -E "^${key}=" "$CONF" | cut -d= -f2 || true)"
     report "$level" "$key" "expected n, in .config: ${got:-no line}"
     continue
@@ -106,11 +111,13 @@ done < "$REQ"
 # зависимости kconfig отбрасывает символ без сообщения об ошибке: звук и NAND
 # исчезают из ядра, а сборка остаётся успешной (образ v25.12.6, журнал
 # 17_boot_log_v25_12_6.md).
-# Имя файла берём шаблоном: при смене ядра оно станет config-6.18 и т. п.
-KCONF="$(find "$OWRT/target/linux/zynq" -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort | tail -1 || true)"
+# Имя файла берём шаблоном и версией сортировки: при смене ядра оно станет
+# config-6.18 и т. п. Каталог цели берётся из запрошенного конфига.
+TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9]*\)=y$/\1/p' "$REQ" | head -1)"
+KCONF="$(find "$OWRT/target/linux/${TARGET:-zynq}" -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1 || true)"
 if [ -z "$KCONF" ]; then
   echo
-  echo "ERROR: no config-6.* in target/linux/zynq — target not found or patches did not apply." >&2
+  echo "ERROR: no config-6.* in target/linux/${TARGET:-zynq} — target not found or patches did not apply." >&2
   fail=$((fail + 1))
 else
   echo
@@ -136,4 +143,8 @@ if [ "$fail" -gt 0 ]; then
   exit 1
 fi
 
-printf '%s: all CONFIG_PACKAGE_* symbols applied as requested.\n' PASS
+if [ "$warn" -gt 0 ]; then
+  printf '%s: package symbols applied; %s non-package symbol(s) differ (see WARN above).\n' PASS "$warn"
+else
+  printf '%s: all CONFIG_PACKAGE_* symbols applied as requested.\n' PASS
+fi

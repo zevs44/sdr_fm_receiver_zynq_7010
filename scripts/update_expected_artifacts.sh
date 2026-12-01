@@ -22,7 +22,8 @@ cd "$ROOT"
 
 files=()
 for f in bootloader/boot.bin bootloader/u-boot.img bootloader/uboot.bin \
-         bootloader/uboot_env.bin bitstream/system.bit.gz files/uEnv.txt; do
+         bootloader/uboot_env.bin bootloader/uboot_env_nand.bin \
+         bitstream/system.bit.gz files/uEnv.txt; do
   if [ -f "$f" ]; then
     files+=("$f")
   else
