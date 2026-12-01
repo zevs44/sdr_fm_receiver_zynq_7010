@@ -122,12 +122,12 @@ The microSD socket has both switches wired to the PS: card detect on MIO46
 (`CD_SW`) and write protect on MIO50 (`CD_WP`). They are not used by default.
 
 `target_patches/0350_zynq_sd_card_detect.patch` adds `cd-gpios` to the `sdhci0` node
-and is applied by the build since 2026-11-28. The polarity was not measured: the line
-declares active-low (`0x1`). With the wrong value the kernel sees no card and the board
-does not boot from that card; the rollback is to reflash the `efd8850` image and swap
-the flag. `wp-gpios` is not declared: QEMU read the line as asserted write protection
-and the root filesystem could not be mounted read-write (run `46184658032`). The
-measurement recipe is in `target_patches/README.md`.
+and is applied by the build. The polarity was not measured: the line declares
+active-low (`0x1`). With the wrong value the kernel sees no card and the board
+does not boot from that card; the rollback is to reflash the previous release
+image and swap the flag. `wp-gpios` is not declared: QEMU read the line as
+asserted write protection and the root filesystem could not be mounted
+read-write. The measurement recipe is in `target_patches/README.md`.
 
 ## Notes and limits
 

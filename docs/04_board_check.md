@@ -18,6 +18,7 @@ which skips the checks that need the FPGA and NAND.
 - [Reading the output](#reading-the-output)
 - [PS LED defaults](#ps-led-defaults)
 - [Checking buttons S1 and S2](#checking-buttons-s1-and-s2)
+- [Logging of custom commands](#logging-of-custom-commands)
 - [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
 - [Transferring the log](#transferring-the-log)
 - [Role in the build](#role-in-the-build)
@@ -26,8 +27,8 @@ which skips the checks that need the FPGA and NAND.
 
 ## Requirements
 
-- An image built after 2026-11-26: the `files/` overlay ships the `/myscripts`
-  directory and the `/myscripts/run-diag-board.sh` script.
+- The `files/` overlay ships the `/myscripts` directory and the
+  `/myscripts/run-diag-board.sh` script.
 - For the LuCI launch — `luci-app-commands` (included in the image).
 - Root rights: the script reads `/proc/mtd`, runs `fw_printenv` and
   `nand_install --dry-run`.
@@ -54,6 +55,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
 | Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog | checked |
+| LuCI commands | the wrapper is executable, every `luci.@command` entry starts with it, a self-test call reaches syslog | custom commands from the web interface are logged | yes (syslog part `SKIP`) |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
@@ -68,7 +70,7 @@ only its own `run-diag-board.sh` and never clears the directory.
 | Network | `/etc/antminer-mac` | a persistent MAC was created | yes |
 | Network | `network.lan.proto = dhcp` | the network configuration was applied | yes |
 | Services | `/www/cgi-bin/luci` and `uhttpd` | the web interface is reachable | `SKIP` for the service |
-| b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed (`33_b4_install.md`) | `SKIP` |
+| b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed | `SKIP` |
 
 ## Testing a new image on a card that was used before
 
@@ -118,8 +120,8 @@ nand info
 mtd list
 ```
 
-Expected: `DRAM: … 1 GiB` or `512 MiB`; in `fatls` — six files including
-`system.bit.gz`.
+Expected: `DRAM: … 1 GiB` or `512 MiB`; in `fatls` — the expected files,
+including `system.bit.gz`.
 
 ### Over SSH
 
@@ -171,13 +173,31 @@ active-low; the device tree declares the flag `0x1`, so `brightness=1` turns it
 on and `brightness=0` turns it off. The defaults are written once by
 `/etc/uci-defaults/98_antminer_leds`.
 
+Read the state of all three LEDs in one loop:
+
 ```sh
-for led in s9:red:usr s9:green:usr; do
+for led in s9:red:usr s9:green:usr s9:red:inner; do
   echo "$led $(cat /sys/class/leds/$led/brightness)"
 done
-echo 1 > /sys/class/leds/s9:red:inner/brightness
-echo 0 > /sys/class/leds/s9:red:inner/brightness
 ```
+
+Control one LED at a time: `brightness=1` turns the LED on, `brightness=0` turns
+it off. `s9:red:inner` follows the same rule: the kernel inverts the active-low
+line, so `1` still means on.
+
+```sh
+echo 1 > /sys/class/leds/s9:red:usr/brightness      # red, user: on
+echo 0 > /sys/class/leds/s9:red:usr/brightness      # off
+echo 1 > /sys/class/leds/s9:green:usr/brightness    # green, user: on
+echo 0 > /sys/class/leds/s9:green:usr/brightness    # off
+echo 1 > /sys/class/leds/s9:red:inner/brightness    # red, inner: on
+echo 0 > /sys/class/leds/s9:red:inner/brightness    # off
+```
+
+If a trigger drives an LED (for example `netdev` or `heartbeat`), manual
+brightness is overwritten. Turn the trigger off first:
+`echo none > /sys/class/leds/s9:red:usr/trigger`. The first-boot setup
+`/etc/uci-defaults/98_antminer_leds` already sets `trigger=none` for all three.
 
 ## Checking buttons S1 and S2
 
@@ -203,10 +223,66 @@ and reports as `vendor`.
    `FAIL buttons: gpio-keys node is missing` or `FAIL buttons: ...00_log is
    missing`.
 
-Commands started from LuCI are logged by `/usr/libexec/antminer/run_logged` as
-`luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
-The wrapper is an image helper, not a user script; `/myscripts` stays free for
-user files. The diagnostic runs the wrapper once and checks the syslog line.
+## Logging of custom commands
+
+Custom commands run through `/usr/libexec/antminer/run_logged` and leave two
+syslog lines: `luci-command: start: <name>` before the command and
+`luci-command: finish: <name> rc=<code> elapsed=<seconds>s` after it. The exit
+code of the wrapper is the exit code of the command. The wrapper is an image
+helper, not a user script; `/myscripts` stays free for user files.
+
+When a command is started from LuCI, the same two lines and the command output
+are also printed to the serial console (`/dev/console`): `logd` does not mirror
+syslog to UART by itself. A wrapper started from the console does not duplicate
+its output.
+
+**From the console.** Run a command through the wrapper and read the log:
+
+```sh
+/usr/libexec/antminer/run_logged 'TEST: echo' /bin/echo ok
+logread | grep 'luci-command'
+```
+
+Expected:
+
+```text
+... luci-command: start: TEST: echo
+... luci-command: finish: TEST: echo rc=0 elapsed=0s
+```
+
+**From LuCI.** Open *System → Commands* (`luci-app-commands`) and run a saved
+command. Only commands that start with the wrapper leave a syslog line. Check
+every saved entry:
+
+```sh
+uci show luci | grep '\.command='
+```
+
+Each `command` value must start with `/usr/libexec/antminer/run_logged`. An entry
+that calls the script directly keeps working but leaves no `luci-command` line;
+wrap it by hand:
+
+```sh
+uci set luci.@command[0].command="/usr/libexec/antminer/run_logged 'MY: title' /myscripts/my_script.sh"
+uci commit luci
+```
+
+**In the diagnostic.** `run-diag-board.sh` checks three things: the wrapper is
+executable, every `luci.@command` entry starts with it, and a self-test call
+(`run_logged diag-selftest /bin/true`) reaches syslog. The lines are:
+
+```text
+PASS LuCI commands: /usr/libexec/antminer/run_logged is executable
+PASS LuCI commands: all N entries run through run_logged
+PASS LuCI commands: wrapper writes to syslog
+```
+
+An entry that bypasses the wrapper is printed with its section name:
+`FAIL LuCI commands: 1 of 4 entries bypass the logging wrapper: @command[2]`.
+
+**Limits.** `logread` shows the RAM log: the lines are gone after a reboot unless
+persistent logging is configured. `logread -f` follows the log live. Commands
+typed in the console outside the wrapper are not logged by it.
 
 ## NAND install and boot from NAND
 

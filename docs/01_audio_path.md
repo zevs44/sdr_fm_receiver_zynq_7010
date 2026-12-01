@@ -26,7 +26,7 @@ It answers three questions:
 - [5. Multiplexer control](#5-multiplexer-control)
 - [6. Verifying on a running board](#6-verifying-on-a-running-board)
 - [7. Choosing free pins for a new output](#7-choosing-free-pins-for-a-new-output)
-- [8. Changes in this fork](#8-changes-in-this-fork)
+- [8. Custom bitstream (not shipped)](#8-custom-bitstream-not-shipped)
 - [9. Pitfalls](#9-pitfalls)
 
 ## 1. What the design contains
@@ -173,11 +173,12 @@ If you need to route a signal to a connector, the procedure is:
 A pin that is free in the XDC is not automatically free on the board: it may be
 wired to something else. Verify with a multimeter before connecting anything.
 
-## 8. Changes in this fork
+## 8. Custom bitstream (not shipped)
 
-The bitstream in this repository is built with two changes against the stock
-one (the rebuild script `01_rebuild_i2s_out.tcl` lives in the project workspace
-and is not part of this repository):
+The bitstream in `bitstream/` is the stock author's design. The table below
+describes a locally rebuilt bitstream with two changes; the rebuild script is an
+external tool and is not part of this repository. Do not expect these pins on the
+shipped image.
 
 | Item | Stock bitstream | This fork |
 |---|---|---|

@@ -3,8 +3,8 @@
 Форк репозитория `alexsys87/sdr_fm_receiver_zynq_7010`: пакеты автора + слой сборки
 свежего OpenWrt. Что именно изменено относительно оригинала — в [`fork_changes.md`](fork_changes.md).
 
-**Что взято у автора без изменений:** проект Vivado (`vivado_2023.2/`), все 19
-пакетов из `packages/` (изменены только три файла — см. `fork_changes.md`),
+**Что взято у автора без изменений:** проект Vivado (`vivado_2023.2/`), 19 пакетов
+автора из `packages/` (изменены четыре файла — см. `fork_changes.md`),
 README. Загрузчик и битстрим — из релиза автора. `nand_install` — идея автора
 (его второй проект `Antminer_S9_OpenWRT`), наш пакет её развивает.
 
@@ -19,7 +19,7 @@ README. Загрузчик и битстрим — из релиза автор�
 
 | Раздел | Содержимое |
 |---|---|
-| FAT, 16 Мб, метка `ANTMINER_S9` | `boot.bin`, `u-boot.img`, `uboot.bin`, `uEnv.txt`, `system.bit.gz`, `fit.itb` |
+| FAT, 16 Мб, метка `ANTMINER_S9` | `boot.bin`, `u-boot.img`, `uboot.bin`, `uboot_env.bin`, `uboot_env_nand.bin`, `uEnv.txt`, `system.bit.gz`, `fit.itb` |
 | squashfs + overlay | корневая система OpenWrt с пакетами автора |
 
 ## Запись на карту
@@ -30,18 +30,17 @@ README. Загрузчик и битстрим — из релиза автор�
 
 ```bash
 lsblk                                   # найти карту, проверить /dev/sdX
-gunzip -c openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+gunzip -c openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 sync
 ```
 
 `dd` не распаковывает: `gunzip -c` распаковывает образ на лету в канал. Если сначала
-записать на карту сам `.gz`, карта не загрузится. Распакованный образ занимает
-32 165 812 байт; отдельный файл — `gunzip -k openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz`.
+записать на карту сам `.gz`, карта не загрузится. Отдельный файл — `gunzip -k openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz`.
 
 **Windows — Rufus** (<https://rufus.ie>, переносная версия):
 
 1. Вставить карту, в поле **Устройство** выбрать её.
-2. **ВЫБРАТЬ** → `openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-bceb7c3.img.gz` (Rufus распаковывает `.gz` сам).
+2. **ВЫБРАТЬ** → `openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz` (Rufus распаковывает `.gz` сам).
 3. Схема раздела — `MBR`, целевая система — `BIOS (или UEFI-CSM)`.
 4. **СТАРТ** → подтвердить → дождаться **ГОТОВО**.
 
@@ -87,8 +86,8 @@ JP1 — PLL bypass, во всех режимах загрузки 0. Значе�
 ### Окружение U-Boot
 
 `/etc/fw_env.config` указывает, где `fw_printenv` ищет окружение: раздел NAND
-`uboot_env` (`/dev/mtd3`, смещение 0, размер 0x80000). Без файла пакет
-`uboot-envtools` при каждой загрузке печатает две ошибки — `fw_loadenv`
+`uboot_env` (`/dev/mtd3`) двумя копиями по 128 Кб — смещения `0x0` и `0x20000`.
+Без файла пакет `uboot-envtools` при каждой загрузке печатает две ошибки — `fw_loadenv`
 вызывает `fw_printenv` в preinit. Проверка на плате:
 
 ```sh
@@ -120,6 +119,7 @@ make -j"$(nproc)" -k world
 
 # 4. проверки (из корня репозитория)
 sha256sum -c scripts/expected_artifacts.sha256      # входные двоичные файлы
+bash scripts/check_packages.sh ./openwrt            # имена пакетов есть в фидах
 bash scripts/check_config.sh ./openwrt              # defconfig ничего не исключил
 bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic   # образ работоспособен
 ```
@@ -132,7 +132,8 @@ Workflow `.github/workflows/01_build.yml` запускается:
 
 - вручную (`workflow_dispatch`, можно указать тег OpenWrt, пакет и параллельность);
 - при изменениях в `packages/`, `target_patches/`, `configs/`, `files/`,
-  `bootloader/`, `bitstream/`, `scripts/`, `.github/workflows/01_build.yml`.
+  `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`,
+  `.github/workflows/01_build.yml`.
 
 Образ и итоговый `.config` выкладываются артефактом `sdcard-<тег>-<хеш>`;
 имя файла внутри тоже содержит хеш коммита (шаг `2.15 Tag image with commit`).
@@ -150,22 +151,15 @@ OpenWrt: если тег новее, чем в `.openwrt-version`, **снача�
 запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
 `.openwrt-version` не укажет на сломанную версию.
 
-`.github/workflows/83_cleanup_runs.yml` раз в сутки запускает чистку истории Actions
-по W-37: успешные прогоны хранятся 14 дней, упавшие и требующие разбора — 30,
-отменённые и пропущенные — 7. Сохраняются всегда прогоны по тегам, текущий прогон,
+`.github/workflows/83_cleanup_runs.yml` раз в сутки запускает чистку истории Actions:
+успешные прогоны хранятся 14 дней, упавшие и требующие разбора — 30, отменённые
+и пропущенные — 7. Сохраняются всегда прогоны по тегам, текущий прогон,
 по одному последнему прогону каждого итога на workflow и прогоны, названные строкой
-`Source-Run: <номер>` в теле релиза. Файл `83_cleanup_runs.yml` держит копию шаблона
-Канона: вызывать reusable-workflow из публичного репозитория к приватному нельзя,
-поэтому действует второй способ доставки W-54 — копия, проверяемая по контракту
-(W-50). Параметры (`workflow`,
+`Source-Run: <номер>` в теле релиза. Параметры (`workflow`,
 `success_days`, `failed_days`, `noise_days`, `dry_run`) задаются при ручном запуске;
-`workflow: all` чистит все workflow репозитория. GitHub считает workflow по пути файла,
-поэтому прогоны, созданные до переименований (`build.yml`, `watch-upstream.yml`,
-`02_watch-upstream.yml`, `03_cleanup-runs.yml`, `04_qemu-smoke.yml`,
-`99_watch-upstream.yml`, `02_cleanup-runs.yml`, `03_qemu-smoke.yml`, `02_qemu-smoke.yml`,
-`03_release.yml`, а также `10_manual_qemu_check.yml`, `11_inspect_artifact.yml`,
-`80_cleanup_runs.yml`, `81_watch_upstream.yml`), к новым файлам не относятся
-и под фильтр по имени файла не попадают — разово их можно удалить с `workflow: all`.
+`workflow: all` чистит все workflow репозитория. GitHub считает workflow по пути
+файла, поэтому прогоны прежних имён под фильтр по текущему файлу не попадают;
+разово их можно удалить с `workflow: all`.
 
 `.github/workflows/01_build.yml` — единый конвейер из четырёх пронумерованных шагов:
 `01 lint` → `02 build` → `03 qemu smoke` → `04 release`. Каждый шаг назван номером,
@@ -195,7 +189,8 @@ gh run rerun <run_id> --job <job_id>
 вынимает ядро и DTB через `dumpimage`, заворачивает ядро в uImage с адресами `0x8000`
 (иначе QEMU грузит голый Image по `0x10000`, а ядро слинковано на `0x8000`), грузит с
 DTB и образом в роли SD-карты и ждёт на `ttyPS0` (= второй UART QEMU, `0xE0001000`).
-PASS — появился init (`procd: - init complete -`), FAIL — kernel panic или тишина.
+PASS — консоль дошла до init (`procd: - init complete -`) или до приглашения
+getty, а `uci-defaults` применились; FAIL — kernel panic или тишина.
 В QEMU нет подтяжек MIO: кнопки с активным низким уровнем читаются нажатыми,
 и preinit входит в failsafe по событию кнопки. Шаг снимает этот флаг у кнопок
 в своей копии дерева устройства; остальное дерево не меняется.
@@ -212,20 +207,19 @@ PASS — появился init (`procd: - init complete -`), FAIL — kernel pan
 
 ```bash
 # по тегу (запускается автоматически)
-git tag v1.1.0 && git push origin v1.1.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 
 # вручную: тег и/или конкретный прогон
-gh workflow run 01_build.yml -f tag=v1.1.0
+gh workflow run 01_build.yml -f tag=vX.Y.Z
 gh workflow run 01_build.yml -f release_run_id=<run_id>
 
 # обновить уже существующий релиз
-gh workflow run 01_build.yml -f tag=v1.1.0 -f overwrite=true
+gh workflow run 01_build.yml -f tag=vX.Y.Z -f overwrite=true
 ```
 
-**Нумерация релизов.** Тег — версия **образа этого проекта**, а не версия OpenWrt:
-ряд начинался с `v1.0.1` (тег `v1.0.0` занят релизом автора прошивки). Релизы
-`v1.0.1` и `v1.0.2` удалены 2026-11-28 вместе с тегами: их образы не выводят звук
-на PCM5102. Следующий выпуск — `v1.0.3`. Версия OpenWrt,
+**Нумерация релизов.** Тег — версия **образа этого проекта**, а не версия OpenWrt.
+Тег `v1.0.0` занят релизом автора прошивки, поэтому первый выпуск проекта —
+`v1.0.1`, следующие — `vX.Y.Z`. Версия OpenWrt,
 на которой собран образ, видна в заголовке описания релиза — `## OPENWRT 25.12.6` —
 и отдельной строкой в таблице. Имя файла образа задаёт OpenWrt; версии OpenWrt
 в нём нет, зато конвейер добавляет семь знаков коммита
@@ -243,7 +237,8 @@ gh workflow run 01_build.yml -f tag=v1.1.0 -f overwrite=true
 Тело релиза собирается автоматически: заголовок с версией OpenWrt, имя файла, размер,
 SHA-256, ссылка на прогон и список коммитов с предыдущего тега.
 
-**Важно:** артефакты прогонов живут 30 дней. Если образ нужен дольше — публикуйте релиз.
+**Важно:** образ хранится в Actions 90 дней, диагностические журналы — 30.
+Постоянная копия результата — файл, приложенный к релизу.
 
 ### Что проверяется до и после сборки
 
@@ -253,6 +248,7 @@ SHA-256, ссылка на прогон и список коммитов с пр
 | `scripts/expected_artifacts.sha256` + магия битстрима | шаг «Verify input artifacts» | битый коммит, порча переводов строк, подмена двоичного файла |
 | ожидаемые файлы в диффе | шаг «Audit patch layer» | патч лёг частично или не лёг вовсе |
 | `scripts/check_config.sh` | шаг «Verify config» | `defconfig` без сообщения исключил пакет или поменял значение |
+| `scripts/check_packages.sh` | шаг «Verify config» | имени пакета нет в индексе фидов (опечатка или переименование) |
 | `scripts/verify_image.sh` | шаг «Verify image» | образ без битстрима, без kmod, с чужим деревом устройства, без узлов PL в DTB, без `/sbin/nand_install` |
 | `scripts/qemu_smoke.sh` | шаг `03 qemu smoke` | ядро не стартует на DTB, корень не монтируется, init не доходит |
 
@@ -334,7 +330,7 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Версия OpenWrt | `.openwrt-version` | `v25.12.6` | при выходе релиза; watcher делает это сам |
 | Репозиторий OpenWrt | `01_build.yml` → `env.OPENWRT_REPO` | `https://github.com/openwrt/openwrt.git` | при переходе на форк или зеркало |
 | Каталог сборки | `01_build.yml` → `env.OPENWRT_DIR` | `openwrt` | почти никогда |
-| Цель / подцель | `01_build.yml` → `env.TARGET` / `env.SUBTARGET` | `zynq` / `generic` | при смене платформы |
+| Цель / подцель | `01_build.yml` → `env.TARGET` / `env.SUBTARGET`; `scripts/check_config.sh`, `scripts/verify_image.sh`, шаг «Audit patch layer» | `zynq` / `generic` | при смене платформы |
 | Префикс артефакта | `01_build.yml` → `env.ARTIFACT_PREFIX` | `sdcard` | косметика |
 | Таймаут сборки | `01_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
 | Параллельность make | `01_build.yml` → `env.DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
@@ -351,8 +347,8 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 3. Если патч не лёг — пересобрать его на новой базе, см. `target_patches/README.md`.
 4. Записать изменение в `fork_changes.md`.
 
-> **Когда бэкпорт `0001` станет лишним.** Поддержка платы ушла в upstream 2026-06-14
-> (коммит `e050bb7`) и появится в стабильной ветке после 25.12 — вероятно, в 26.x.
+> **Когда бэкпорт `0001` станет лишним.** Поддержка платы уже есть в upstream master
+> и появится в стабильной ветке после 25.12 — вероятно, в 26.x.
 > Как только `target/linux/zynq/image/Makefile` в новой базе уже содержит
 > `Device/bitmain_zynq-antminer-s9`, патч `0001` перестаёт ложиться: `apply.sh` упадёт
 > с `патч не ложится`. Тогда `0001` удаляется (или из него остаются только DTS-патчи,

@@ -9,7 +9,7 @@
 | [01_audio_path_ru.md](01_audio_path_ru.md) | Русский | то же на русском |
 | [02_rebuild_bitstream.md](02_rebuild_bitstream.md) | English | установка Vivado, лицензия, правка проекта, сборка, прошивка без JTAG, типовые ошибки |
 | [02_rebuild_bitstream_ru.md](02_rebuild_bitstream_ru.md) | Русский | то же на русском |
-| [03_nand_install.md](03_nand_install.md) | English | writing OpenWrt from the SD card into NAND: safety model, usage, limits |
+| [03_nand_install.md](03_nand_install.md) | English | запись OpenWrt с SD-карты в NAND: модель безопасности, использование, ограничения |
 | [03_nand_install_ru.md](03_nand_install_ru.md) | Русский | то же на русском |
 | [04_board_check.md](04_board_check.md) | English | диагностика платы: `/myscripts`, `run-diag-board.sh`, запуск через UART, SSH и LuCI, передача журнала, профиль QEMU |
 | [04_board_check_ru.md](04_board_check_ru.md) | Русский | то же на русском |

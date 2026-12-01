@@ -18,6 +18,7 @@ NAND, сеть и службы. Каждая проверка печатает �
 - [Как читать вывод](#как-читать-вывод)
 - [Состояние индикаторов по умолчанию](#состояние-индикаторов-по-умолчанию)
 - [Проверка кнопок S1 и S2](#проверка-кнопок-s1-и-s2)
+- [Логирование пользовательских команд](#логирование-пользовательских-команд)
 - [Установка в NAND и загрузка без SD-карты](#установка-в-nand-и-загрузка-без-sd-карты)
 - [Передача журнала](#передача-журнала)
 - [Роль в сборке](#роль-в-сборке)
@@ -26,8 +27,8 @@ NAND, сеть и службы. Каждая проверка печатает �
 
 ## Что нужно
 
-- Образ, собранный после 2026-11-26: оверлей `files/` поставляет каталог
-  `/myscripts` и скрипт `/myscripts/run-diag-board.sh`.
+- Оверлей `files/` поставляет каталог `/myscripts` и скрипт
+  `/myscripts/run-diag-board.sh`.
 - Для запуска через LuCI — пакет `luci-app-commands` (входит в образ).
 - Права root: скрипт читает `/proc/mtd`, `fw_printenv` и запускает
   `nand_install --dry-run`.
@@ -54,6 +55,7 @@ NAND, сеть и службы. Каждая проверка печатает �
 | Зуммер | `/sys/class/leds/s9:buzzer` существует | пин зуммера объявлен и управляется | `SKIP` |
 | XADC | iio-устройство с именем `xadc` | узел внутреннего АЦП включён, температура кристалла читается | `SKIP` |
 | Кнопки | в дереве устройства есть узел `gpio-keys`; модуль `gpio_button_hotplug` загружен; `/etc/rc.button/vendor` исполняемый | `gpio-button-hotplug` получает события `reset` и `vendor`, каждое нажатие пишется в syslog | проверяется |
+| Команды LuCI | обёртка исполняемая, каждая запись `luci.@command` начинается с неё, самопроверка доходит до syslog | пользовательские команды из веб-интерфейса попадают в журнал | да (проверка syslog — `SKIP`) |
 | Дерево устройства | в `mmc@e0100000` есть `cd-gpios` | патч определения карты применён | `SKIP` |
 | Карта SD | при вставленной карте есть `/dev/mmcblk0` | определение работает, полярность `cd-gpios` верна | `SKIP` |
 | Индикаторы PL | `M17/M19/L19/F16` управляются битстримом | наблюдаются глазами: захват стерео, станция, синхронизация RDS, рабочий такт; командами вердикта нет | `SKIP` |
@@ -68,7 +70,7 @@ NAND, сеть и службы. Каждая проверка печатает �
 | Сеть | `/etc/antminer-mac` | постоянный MAC создан | да |
 | Сеть | `network.lan.proto = dhcp` | настройка сети применена | да |
 | Службы | `/www/cgi-bin/luci` и `uhttpd` | веб-интерфейс доступен | `SKIP` для службы |
-| b4 (необязательно) | бинарник, `/etc/b4/b4.json`, init-скрипт, модуль `nft_queue` | b4 установлен и запущен; `SKIP`, если не установлен (`33_b4_install.md`) | `SKIP` |
+| b4 (необязательно) | бинарник, `/etc/b4/b4.json`, init-скрипт, модуль `nft_queue` | b4 установлен и запущен; `SKIP`, если не установлен | `SKIP` |
 
 ## Проверка нового образа на карте, которая уже использовалась
 
@@ -117,8 +119,8 @@ nand info
 mtd list
 ```
 
-Ожидаемо: `DRAM: … 1 GiB` или `512 MiB`; в `fatls` — шесть файлов, включая
-`system.bit.gz`.
+Ожидаемо: `DRAM: … 1 GiB` или `512 MiB`; в `fatls` — ожидаемые файлы,
+включая `system.bit.gz`.
 
 ### Через SSH
 
@@ -169,13 +171,31 @@ RESULT: FAIL
 включает его, а `brightness=0` выключает. Значения по умолчанию задаёт
 `/etc/uci-defaults/98_antminer_leds` один раз.
 
+Состояние всех трёх индикаторов читается одним циклом:
+
 ```sh
-for led in s9:red:usr s9:green:usr; do
+for led in s9:red:usr s9:green:usr s9:red:inner; do
   echo "$led $(cat /sys/class/leds/$led/brightness)"
 done
-echo 1 > /sys/class/leds/s9:red:inner/brightness
-echo 0 > /sys/class/leds/s9:red:inner/brightness
 ```
+
+Управление по одиночке: `brightness=1` включает индикатор, `brightness=0`
+выключает. Для `s9:red:inner` правило то же: ядро инвертирует активную низким
+уровнем линию, поэтому `1` по-прежнему означает «включён».
+
+```sh
+echo 1 > /sys/class/leds/s9:red:usr/brightness      # красный, пользовательский: включить
+echo 0 > /sys/class/leds/s9:red:usr/brightness      # выключить
+echo 1 > /sys/class/leds/s9:green:usr/brightness    # зелёный, пользовательский: включить
+echo 0 > /sys/class/leds/s9:green:usr/brightness    # выключить
+echo 1 > /sys/class/leds/s9:red:inner/brightness    # красный, внутренний: включить
+echo 0 > /sys/class/leds/s9:red:inner/brightness    # выключить
+```
+
+Если индикатором управляет триггер (`netdev`, `heartbeat` и подобные), ручное
+значение `brightness` перезаписывается. Сначала выключите триггер:
+`echo none > /sys/class/leds/s9:red:usr/trigger`. Первичная настройка
+`/etc/uci-defaults/98_antminer_leds` уже ставит `trigger=none` всем трём.
 
 ## Проверка кнопок S1 и S2
 
@@ -200,11 +220,66 @@ echo 0 > /sys/class/leds/s9:red:inner/brightness
    `FAIL buttons: gpio-keys node is missing` или `FAIL buttons: ...00_log is
    missing`.
 
-Команды, запущенные из LuCI, пишет `/usr/libexec/antminer/run_logged` строками
-`luci-command: start: <имя>` и `luci-command: finish: <имя> rc=<код>`.
-Обёртка — служебный файл образа, а не пользовательский скрипт: `/myscripts`
-остаётся для файлов пользователя. Диагностика вызывает обёртку один раз
-и проверяет строку в syslog.
+## Логирование пользовательских команд
+
+Команды, запущенные через `/usr/libexec/antminer/run_logged`, оставляют в syslog
+две строки: `luci-command: start: <имя>` перед командой и
+`luci-command: finish: <имя> rc=<код> elapsed=<секунд>s` после неё. Код возврата
+обёртки — код возврата команды. Обёртка — служебный файл образа, а не
+пользовательский скрипт: `/myscripts` остаётся для файлов пользователя.
+
+При запуске из LuCI те же две строки и вывод команды дополнительно печатаются
+на последовательную консоль (`/dev/console`): `logd` сам в UART не дублирует.
+Обёртка, запущенная из консоли, вывод не дублирует.
+
+**Из консоли.** Запустите команду через обёртку и прочитайте журнал:
+
+```sh
+/usr/libexec/antminer/run_logged 'TEST: echo' /bin/echo ok
+logread | grep 'luci-command'
+```
+
+Ожидаемый вывод:
+
+```text
+... luci-command: start: TEST: echo
+... luci-command: finish: TEST: echo rc=0 elapsed=0s
+```
+
+**Из LuCI.** Откройте *Система → Команды* (`luci-app-commands`) и запустите
+сохранённую команду. Строку в syslog оставляет только команда, которая
+начинается с обёртки. Проверить все записи:
+
+```sh
+uci show luci | grep '\.command='
+```
+
+Каждое значение `command` должно начинаться с `/usr/libexec/antminer/run_logged`.
+Запись, которая вызывает скрипт напрямую, работает, но строки `luci-command`
+не оставляет; оберните её вручную:
+
+```sh
+uci set luci.@command[0].command="/usr/libexec/antminer/run_logged 'МОЯ: команда' /myscripts/my_script.sh"
+uci commit luci
+```
+
+**В диагностике.** `run-diag-board.sh` проверяет три вещи: обёртка исполняемая,
+каждая запись `luci.@command` начинается с неё и самопроверка
+(`run_logged diag-selftest /bin/true`) доходит до syslog. Строки выглядят так:
+
+```text
+PASS LuCI commands: /usr/libexec/antminer/run_logged is executable
+PASS LuCI commands: all N entries run through run_logged
+PASS LuCI commands: wrapper writes to syslog
+```
+
+Запись, обходящая обёртку, печатается с именем своей секции:
+`FAIL LuCI commands: 1 of 4 entries bypass the logging wrapper: @command[2]`.
+
+**Ограничения.** `logread` показывает журнал в оперативной памяти: после
+перезагрузки строки пропадут, если не настроено постоянное логирование.
+`logread -f` следит за журналом в реальном времени. Команды, набранные
+в консоли напрямую, обёртка не пишет.
 
 ## Установка в NAND и загрузка без SD-карты
 
