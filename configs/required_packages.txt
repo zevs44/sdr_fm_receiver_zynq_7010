@@ -10,7 +10,15 @@ luci-app-ttyd
 curl
 ca-certificates
 ca-bundle
+jq
 alsa-utils-tests
 kmod-nft-tproxy
 kmod-nft-socket
 kmod-nf-conntrack-netlink
+kmod-inet-diag
+kmod-tun
+grep
+diffutils
+less
+ip-full
+ip-bridge
