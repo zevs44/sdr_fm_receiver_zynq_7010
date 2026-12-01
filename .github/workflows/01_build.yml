@@ -589,7 +589,8 @@ jobs:
 
   # Шаг 04 конвейера: публикация GitHub Release из уже собранного образа.
   # Сам ничего не собирает: находит зелёный прогон шагов 01–03 для коммита
-  # тега, скачивает артефакт sdcard-*, считает SHA-256 и прикладывает файл.
+  # тега, скачивает артефакт sdcard-*, считает SHA-256 и прикладывает образ,
+  # контрольную сумму и размер ассетами (W-22).
   #
   #   git tag v1.1.0 && git push origin v1.1.0           — по тегу
   #   gh workflow run 01_build.yml -f tag=v1.1.0           — вручную
@@ -710,7 +711,11 @@ jobs:
             exit 1
           fi
           echo "IMG=$img" >> "$GITHUB_ENV"
-          sha256sum "$img" | tee artifacts/SHA256SUMS
+          # W-22: сумма и размер прикладываются ассетами; имена — без каталога,
+          # чтобы файлы читались рядом с образом.
+          ( cd "$(dirname "$img")" && sha256sum "$(basename "$img")" ) > artifacts/SHA256SUMS
+          ( cd "$(dirname "$img")" && stat -c '%s %n' "$(basename "$img")" ) > artifacts/SIZE.txt
+          cat artifacts/SHA256SUMS artifacts/SIZE.txt
           ls -l "$img"
 
       - name: 4.5 Build release notes
@@ -779,10 +784,11 @@ jobs:
               echo "To replace the file and the description, run with overwrite=true." >&2
               exit 1
             fi
-            gh release upload "$TAG" "$IMG" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
+              --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           else
             # shellcheck disable=SC2086
-            gh release create "$TAG" "$IMG" --title "$TAG" $pre \
-              --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
+              --title "$TAG" $pre --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           fi
