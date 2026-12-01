@@ -119,19 +119,22 @@ means adding a PWM module and counters to the design.
 ## SD card detect and write protection
 
 The microSD socket has both switches wired to the PS: card detect on MIO46
-(`CD_SW`) and write protect on MIO50 (`CD_WP`). They are not used by default.
+(`CD_SW`) and write protect on MIO50 (`CD_WP`). The state was checked on the
+board on 2026-12-01 (image `v1.0.1`).
 
-`target_patches/0350_zynq_sd_card_detect.patch` adds `cd-gpios` to the `sdhci0` node
-and is applied by the build. The polarity is confirmed by effect on the v1.0.1
-image (`2f3eb7b`, 2026-12-01): the card is registered at boot
-(`sdhci-arasan e0100000.mmc: Got CD GPIO`) and detected on insertion and removal
-at runtime (`mmc0: new high speed SDHC card`). The direct `devmem` measurement was
-not run. With the wrong value the kernel sees no card and the board
-does not boot from that card; the rollback is to reflash the previous release
-image and swap the flag. `wp-gpios` is not declared: QEMU read the line as
-asserted write protection and the root filesystem could not be mounted
-read-write; on the board `/sys/block/mmcblk0/ro` reads 0 (writable). The
-measurement recipe is in `target_patches/README.md`.
+**Card detect.** `target_patches/0350_zynq_sd_card_detect.patch` adds `cd-gpios`
+to the `sdhci0` node; the polarity `0x1` is confirmed by effect: the kernel
+prints `sdhci-arasan e0100000.mmc: Got CD GPIO`, the card is registered at boot
+(`mmc0:0001 SD16G`) and detected on insertion and removal at runtime
+(`mmc0: new high speed SDHC card`). A direct `devmem` measurement is not needed:
+with the wrong value the board would not boot from the card; the rollback is to
+reflash the previous release image and swap `0x1` for `0x0`.
+
+**Write protection.** `wp-gpios` is not declared: QEMU read the line as asserted
+write protection and the root filesystem could not be mounted read-write. On the
+board `/sys/block/mmcblk0/ro` reads 0 and the card is writable; the MIO50 line is
+not used. Measuring the `CD_WP` polarity is needed only if `wp-gpios` is added by
+a separate patch; the recipe is in `target_patches/README.md`.
 
 ## Notes and limits
 
