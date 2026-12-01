@@ -334,7 +334,7 @@ fi
 # PL-индикаторы M17/M19/L19/F16 управляются битстримом, в Linux их нет:
 # командами проверяется только то, что PS-индикаторы их не перехватили.
 # Полярность старой индикации (led_stereo_lock = ~pilot_locked) наблюдается
-# глазами; в своём битстриме логику заменит модуль led_ctrl (решение Q2).
+# глазами; в своём битстриме логику заменит модуль led_ctrl.
 if [ "$PROFILE" = "qemu" ]; then
 	skip "PL indicators: not checked in the QEMU profile"
 else
@@ -551,8 +551,8 @@ elif [ -x /usr/libexec/antminer/run_logged ]; then
 fi
 
 # ── 9. b4 ────────────────────────────────────────────────────────────────
-# b4 ставится в рантайме официальным установщиком; вопрос о включении в образ
-# открыт (Q17). Здесь проверяется результат после установки.
+# b4 ставится в рантайме официальным установщиком; здесь проверяется
+# результат после установки.
 sec "9. b4"
 if command -v b4 >/dev/null 2>&1; then
 	pass "b4 binary: $(command -v b4)"
@@ -572,7 +572,7 @@ if command -v b4 >/dev/null 2>&1; then
 		fail "b4 kernel module nft_queue is missing"
 	fi
 else
-	skip "b4 is not installed (installation by default is open question Q17)"
+	skip "b4 is not installed (optional: install it from the official script)"
 fi
 
 # ── 10. Полные журналы ───────────────────────────────────────────────────

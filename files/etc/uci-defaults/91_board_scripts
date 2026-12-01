@@ -17,10 +17,13 @@
 chmod 0777 /myscripts 2>/dev/null || true
 
 [ -f /myscripts/run-diag-board.sh ] || exit 0
-chmod 0777 /myscripts/run-diag-board.sh 2>/dev/null || true
-if [ -f /myscripts/check_b4_prereqs.sh ]; then
-	chmod 0777 /myscripts/check_b4_prereqs.sh 2>/dev/null || true
-fi
+# Права 0777 — закон домена openwrt (D-openwrt-03): скрипты в /myscripts
+# исполняемые для всех. Список явный: чужие файлы каталога не трогаются
+# (установка только добавляющая, D-openwrt-02).
+for script in run-diag-board.sh check_b4_prereqs.sh run-read-temperature.sh; do
+	[ -f "/myscripts/$script" ] || continue
+	chmod 0777 "/myscripts/$script" 2>/dev/null || true
+done
 chmod 0755 /usr/libexec/antminer/run_logged 2>/dev/null || true
 
 # Миграция: обёртка переехала из /myscripts. Правим существующие записи,

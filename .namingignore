@@ -5,4 +5,5 @@ files/uEnv.txt
 bootloader/u-boot.img
 # E7: имя диагностического скрипта задано соглашением домена openwrt;
 # домен объявлен в корне проекта zynq-pcm5102, в форке объявления нет.
+# P1: run-read-temperature.sh — имя задано владельцем (реестр 01_docs/09_conventions.md).
 files/myscripts/

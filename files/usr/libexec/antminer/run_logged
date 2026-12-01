@@ -1,5 +1,5 @@
 #!/bin/sh
-# run_logged — run a command and write its start and finish to syslog.
+# run_logged — run a command and write its start and finish to syslog and UART.
 #
 # This is an image helper, not a user script: it lives in /usr/libexec and is
 # called by LuCI command buttons. User scripts belong in /myscripts.
@@ -7,9 +7,9 @@
 # Usage:
 #   run_logged <name> <command> [arguments...]
 #
-# The web interface keeps its own history, but the system log is the single
-# place to see what ran, when, and with what result. Exit code is the
-# command's exit code.
+# The web interface keeps its own history, the system log is the single place
+# to see what ran, when, and with what result, and the serial console shows the
+# same lines live. Exit code is the command's exit code.
 
 name="${1:-}"
 if [ -z "$name" ]; then
@@ -22,11 +22,33 @@ if [ "$#" -eq 0 ]; then
 	exit 2
 fi
 
+# Когда вывод идёт в терминал, вызывающий уже видит его на UART; дублировать
+# не нужно. Из LuCI stdout — канал, поэтому строки журнала и вывод команды
+# дополнительно печатаются в /dev/console: logd сам в консоль не дублирует.
+to_console=0
+if [ ! -t 1 ] && [ -w /dev/console ]; then
+	to_console=1
+fi
+sink=/dev/null
+if [ "$to_console" -eq 1 ]; then
+	sink=/dev/console
+fi
+
+log_line() {
+	logger -p user.notice -t luci-command "$1"
+	if [ "$to_console" -eq 1 ]; then
+		printf 'luci-command: %s\n' "$1" > /dev/console 2>/dev/null || true
+	fi
+}
+
 # Явная приоритетность и тег: строка должна быть видна в logread без настроек.
-logger -p user.notice -t luci-command "start: $name"
+log_line "start: $name"
 start="$(date +%s)"
-"$@"
-rc=$?
+rcfile="/tmp/run_logged.$$"
+# Вывод команды уходит вызывающему и, при запуске из LuCI, на UART.
+{ "$@"; echo $? > "$rcfile"; } 2>&1 | tee "$sink"
+rc="$(cat "$rcfile" 2>/dev/null || echo 1)"
+rm -f "$rcfile"
 finish="$(date +%s)"
-logger -p user.notice -t luci-command "finish: $name rc=$rc elapsed=$((finish - start))s"
+log_line "finish: $name rc=$rc elapsed=$((finish - start))s"
 exit "$rc"
