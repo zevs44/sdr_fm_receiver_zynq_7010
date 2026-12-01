@@ -728,8 +728,15 @@ jobs:
           openwrt="$(tr -d '[:space:]' < .openwrt-version 2>/dev/null || echo 'unknown')"
           openwrt="${openwrt#v}"
           size="$(wc -c < "$IMG" | tr -d ' ')"
+          # T-15: в русском тексте разряды разделяются пробелами.
+          size_ru="$(printf '%s' "$size" | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1 \2/;ta')"
           sha="$(cut -d' ' -f1 artifacts/SHA256SUMS)"
           prev="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+          if [ -n "$prev" ]; then
+            changes_title="Changes since $prev"
+          else
+            changes_title="Commits"
+          fi
           {
             echo "## OPENWRT $openwrt"
             echo
@@ -749,13 +756,11 @@ jobs:
             # по этой строке чистка сохраняет его артефакт (W-37, W-40).
             echo "Source-Run: $RUN_ID"
             echo
+            echo "## $changes_title"
+            echo
             if [ -n "$prev" ]; then
-              echo "## Changes since $prev"
-              echo
               git log --oneline --no-merges "$prev..$TAG" | sed 's/^/- /'
             else
-              echo "## Commits"
-              echo
               git log --oneline --no-merges "$TAG" | head -50 | sed 's/^/- /'
             fi
             echo
@@ -764,6 +769,32 @@ jobs:
             echo "Write the image to a microSD card (Rufus, Win32 Disk Imager or \`dd\`),"
             echo "insert it into the board, jumpers JP1-JP4 = \`0 1 0 1\` (TF Card: JP2 = 1, JP4 = 1)."
             echo "The value \`0 0 0 0\` is Cascade JTAG: the board will not boot from the card with it. See \`build.md\` for details."
+            echo
+            # T-36: проект публикует документацию на английском и русском, поэтому
+            # заметки к релизу приводятся на двух языках.
+            echo "---"
+            echo
+            echo "## OPENWRT $openwrt (русский)"
+            echo
+            echo "Образ для Antminer S9 (Zynq-7010, XC7Z010), собран на OpenWrt **$openwrt**."
+            echo "Номер релиза — версия образа проекта; версия OpenWrt указана в заголовке."
+            echo
+            echo "| Параметр | Значение |"
+            echo "|---|---|"
+            echo "| OpenWrt | **$openwrt** |"
+            echo "| Файл | \`$(basename "$IMG")\` |"
+            echo "| Размер | $size_ru байт |"
+            echo "| SHA-256 | \`$sha\` |"
+            echo "| Сборка | [прогон $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) |"
+            echo "| Проверено | статические проверки образа и загрузка в QEMU |"
+            echo
+            echo "Список изменений приведён в разделе «$changes_title»: темы коммитов не переводятся."
+            echo
+            echo "## Установка"
+            echo
+            echo "Записать образ на карту microSD (Rufus, Win32 Disk Imager или \`dd\`), вставить в плату."
+            echo "Перемычки JP1–JP4 = \`0 1 0 1\` (TF Card: JP2 = 1, JP4 = 1)."
+            echo "Значение \`0 0 0 0\` — Cascade JTAG: с ним плата с карты не загрузится. Подробности — \`build.md\`."
           } > release-notes.md
           cat release-notes.md
 
