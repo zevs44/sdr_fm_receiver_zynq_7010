@@ -16,9 +16,9 @@ Reference material for this board and this design. Everything here describes the
 | [05_board_peripherals.md](05_board_peripherals.md) | English | board peripherals: what is populated, PS LEDs, buttons, buzzer footprint, XADC, fans, SD card switches |
 | [05_board_peripherals_ru.md](05_board_peripherals_ru.md) | Русский | то же на русском |
 
-Diagrams live in `docs/img/`. They are self-contained SVG files: no external fonts,
-no raster images, a dark background baked in, so they render the same on light and
-dark themes and in any Markdown viewer.
+Diagrams live in `docs/img/`. The schematics are self-contained SVG files: no external
+fonts, a dark background baked in, so they render the same on light and dark themes
+and in any Markdown viewer. `board_antminer_s9.jpg` is a photograph of the board.
 
 Related documents in the repository root:
 
