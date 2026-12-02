@@ -760,14 +760,15 @@ jobs:
             echo "|---|---|---|"
             echo "| \`$name\` | $size_ru байт | \`$sha\` |"
             echo
-            echo "Сборка — [прогон $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
+            # W-45: платформенный идентификатор прогона — только внутри ссылки.
+            echo "Сборка: [прогон](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
           } > artifacts-ru.md
           {
             echo "| File | Size | SHA-256 |"
             echo "|---|---|---|"
             echo "| \`$name\` | $size bytes | \`$sha\` |"
             echo
-            echo "Build — [run $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
+            echo "Build: [run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
           } > artifacts-en.md
           # Порядок блоков задаёт release_notes.json: первый маркер — русский,
           # второй — английский (W-57).
