@@ -718,68 +718,75 @@ jobs:
           cat artifacts/SHA256SUMS artifacts/SIZE.txt
           ls -l "$img"
 
+      # W-56–W-60: текст заметок живёт в CHANGELOG.md продукта; конвейер
+      # подставляет только машинные данные — таблицу артефактов по маркеру
+      # `<!-- release-artifacts -->` и строку Source-Run (W-47).
       - name: 4.5 Build release notes
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
         run: |
-          # Версия OpenWrt для заголовка — без ведущей «v»: .openwrt-version
-          # хранит тег (v25.12.6), а в тексте нужно «25.12.6».
-          openwrt="$(tr -d '[:space:]' < .openwrt-version 2>/dev/null || echo 'unknown')"
-          openwrt="${openwrt#v}"
+          if [ ! -f CHANGELOG.md ]; then
+            echo "ERROR: CHANGELOG.md is missing; the release notes come from it (W-59)." >&2
+            exit 1
+          fi
+          # Раздел версии — от строки «## <тег>» до следующего заголовка второго уровня.
+          awk -v tag="$TAG" '
+            !inside && substr($0, 1, 3 + length(tag)) == "## " tag {
+              rest = substr($0, 4 + length(tag))
+              if (rest == "" || substr(rest, 1, 1) == " ") {
+                inside = 1
+                next
+              }
+            }
+            inside && /^## / { exit }
+            inside { print }
+          ' CHANGELOG.md > notes-body.md
+          if [ ! -s notes-body.md ]; then
+            echo "ERROR: CHANGELOG.md has no section for $TAG (W-59)." >&2
+            exit 1
+          fi
+          if ! grep -q '<!-- release-artifacts -->' notes-body.md; then
+            echo "ERROR: the $TAG section has no release-artifacts marker." >&2
+            exit 1
+          fi
           size="$(wc -c < "$IMG" | tr -d ' ')"
           # T-15: в русском тексте разряды разделяются пробелами.
           size_ru="$(printf '%s' "$size" | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1 \2/;ta')"
           sha="$(cut -d' ' -f1 artifacts/SHA256SUMS)"
+          name="$(basename "$IMG")"
           {
-            # T-36: проект публикует документацию на русском и английском;
-            # первым идёт русский — основной язык проекта.
-            echo "## OPENWRT $openwrt (русский)"
+            echo "| Файл | Размер | SHA-256 |"
+            echo "|---|---|---|"
+            echo "| \`$name\` | $size_ru байт | \`$sha\` |"
             echo
-            echo "Образ для Antminer S9 (Zynq-7010, XC7Z010), собран на OpenWrt **$openwrt**."
-            echo "Номер релиза — версия образа проекта; версия OpenWrt указана в заголовке."
+            echo "Сборка — [прогон $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
+          } > artifacts-ru.md
+          {
+            echo "| File | Size | SHA-256 |"
+            echo "|---|---|---|"
+            echo "| \`$name\` | $size bytes | \`$sha\` |"
             echo
-            echo "| Параметр | Значение |"
-            echo "|---|---|"
-            echo "| OpenWrt | **$openwrt** |"
-            echo "| Файл | \`$(basename "$IMG")\` |"
-            echo "| Размер | $size_ru байт |"
-            echo "| SHA-256 | \`$sha\` |"
-            echo "| Сборка | [прогон $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) |"
-            echo "| Проверено | статические проверки образа и загрузка в QEMU |"
+            echo "Build — [run $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)."
+          } > artifacts-en.md
+          # Порядок блоков задаёт release_notes.json: первый маркер — русский,
+          # второй — английский (W-57).
+          awk -v ru=artifacts-ru.md -v en=artifacts-en.md '
+            index($0, "<!-- release-artifacts -->") {
+              n += 1
+              f = (n == 1) ? ru : en
+              while ((getline line < f) > 0) print line
+              close(f)
+              next
+            }
+            { print }
+          ' notes-body.md > release-notes.md
+          # W-47: прогон-источник фиксируется в теле релиза до публикации;
+          # по этой строке чистка сохраняет его артефакт (W-37, W-40).
+          {
             echo
-            # W-47: прогон-источник фиксируется в теле релиза до публикации;
-            # по этой строке чистка сохраняет его артефакт (W-37, W-40).
             echo "Source-Run: $RUN_ID"
-            echo
-            echo "## Установка"
-            echo
-            echo "Записать образ на карту microSD (Rufus, Win32 Disk Imager или \`dd\`), вставить в плату."
-            echo "Перемычки JP1–JP4 = \`0 1 0 1\` (TF Card: JP2 = 1, JP4 = 1)."
-            echo "Значение \`0 0 0 0\` — Cascade JTAG: с ним плата с карты не загрузится. Подробности — \`build.md\`."
-            echo
-            echo "---"
-            echo
-            echo "## OPENWRT $openwrt"
-            echo
-            echo "Image for the Antminer S9 (Zynq-7010, XC7Z010), built on OpenWrt **$openwrt**."
-            echo "The release number is the image version of this project; the OpenWrt version is in the heading."
-            echo
-            echo "| Parameter | Value |"
-            echo "|---|---|"
-            echo "| OpenWrt | **$openwrt** |"
-            echo "| File | \`$(basename "$IMG")\` |"
-            echo "| Size | $size bytes |"
-            echo "| SHA-256 | \`$sha\` |"
-            echo "| Build | [run $RUN_ID](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) |"
-            echo "| Verified | static image checks + a QEMU boot |"
-            echo
-            echo "## Installation"
-            echo
-            echo "Write the image to a microSD card (Rufus, Win32 Disk Imager or \`dd\`),"
-            echo "insert it into the board, jumpers JP1-JP4 = \`0 1 0 1\` (TF Card: JP2 = 1, JP4 = 1)."
-            echo "The value \`0 0 0 0\` is Cascade JTAG: the board will not boot from the card with it. See \`build.md\` for details."
-          } > release-notes.md
+          } >> release-notes.md
           cat release-notes.md
 
       - name: 4.6 Publish release

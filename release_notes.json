@@ -1,0 +1,6 @@
+{
+  "languages": ["ru", "en"],
+  "origin": "fork",
+  "upstream": "alexsys87/sdr_fm_receiver_zynq_7010",
+  "buildBase": "openwrt/openwrt"
+}
