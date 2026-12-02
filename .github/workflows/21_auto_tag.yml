@@ -1,0 +1,129 @@
+# 21 auto tag: после успешной сборки образа на main создаёт тег версии из
+# CHANGELOG.md и запускает прогон публикации. Публикует тег, а не сборка (W-20):
+# образ берётся из уже проверенного прогона этого же коммита.
+#
+# Тег создаётся через API с GITHUB_TOKEN: событие от токена не порождает второй
+# прогон. Публикацию запускает явный workflow_dispatch — он исключение из этого
+# правила. Прогон публикации тоже завершается успешно, но сюда не попадает:
+# проверяется `workflow_run.event == "push"`.
+name: 21 auto tag
+
+on:
+  workflow_run:
+    workflows: ["01 build"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID of a successful 01 build run (empty = latest successful push build on main)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # создать тег
+  actions: write    # запустить прогон публикации
+
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: 21.1 tag and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 21.1 Resolve build run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_INPUT: ${{ inputs.run_id }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "$EVENT" = "workflow_run" ]; then
+            # Публикуется только сборка, запущенная пушем в main.
+            if [ "$WR_EVENT" != "push" ] || [ "$WR_CONCLUSION" != "success" ] || [ "$WR_BRANCH" != "main" ]; then
+              echo "skip: not a successful push build on main (event=$WR_EVENT, conclusion=$WR_CONCLUSION, branch=$WR_BRANCH)"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            run_id="$WR_ID"
+            sha="$WR_SHA"
+          else
+            run_id="$RUN_INPUT"
+            if [ -z "$run_id" ]; then
+              run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow 01_build.yml \
+                --branch main --event push --limit 20 --json databaseId,conclusion \
+                -q '.[] | select(.conclusion=="success") | .databaseId' | head -1)"
+            fi
+            if [ -z "$run_id" ]; then
+              echo "ERROR: no successful build run found" >&2
+              exit 1
+            fi
+            conclusion="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json conclusion -q .conclusion)"
+            sha="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json headSha -q .headSha)"
+            if [ "$conclusion" != "success" ]; then
+              echo "ERROR: run $run_id is not successful ($conclusion)" >&2
+              exit 1
+            fi
+          fi
+          names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" -q '.artifacts[].name' 2>/dev/null || true)"
+          if ! printf '%s\n' "$names" | grep -q '^sdcard-'; then
+            echo "ERROR: run $run_id has no sdcard-* artifact" >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: 21.2 Checkout the built commit
+        if: steps.run.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          fetch-depth: 0
+
+      - name: 21.3 Read the version and check the tag
+        id: version
+        if: steps.run.outputs.skip != 'true'
+        run: |
+          version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
+          if [ -z "$version" ]; then
+            echo "ERROR: CHANGELOG.md has no '## vX.Y.Z' section" >&2
+            exit 1
+          fi
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "skip: tag $version already exists; nothing to publish"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: 21.4 Create the tag
+        if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
+            -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit -q .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$VERSION" -f sha="$tag_sha" >/dev/null
+          echo "created tag $VERSION on $SHA"
+
+      - name: 21.5 Start the release run
+        if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh workflow run 01_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
+          echo "release run started for $VERSION"

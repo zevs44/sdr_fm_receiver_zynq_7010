@@ -6,40 +6,44 @@
 
 ## v1.0.1 — 2026-12-02
 
-### Русский — OpenWrt для Antminer S9, v1.0.1
+### OpenWrt для Antminer S9, v1.0.1 (Русский)
 
-> Образ OpenWrt 25.12.6 для Antminer S9 (Zynq-7010): диагностика платы,
-> установка в NAND, работа с картой microSD на ходу.
+> Образ OpenWrt 25.12.6 для контрольной платы Antminer S9 (Zynq-7010).
 
 #### Кратко
 
-Выпуск добавляет инструменты проверки, скрипт чтения температуры и журналирование
-команд LuCI и кнопок в UART. Определение карты microSD исправлено: карта видна
-и при загрузке, и при вставке на ходу. Установка в NAND проверяет запись чтением.
+Первый публичный выпуск. OpenWrt 25.12.6 не содержит поддержки этой платы:
+образ собирается из бэкпорта платы, пакетов автора прошивки и слоя сборки форка.
+Плата загружается с карты microSD или из внутренней флеш-памяти NAND; диагностика,
+установка системы, кнопки, датчик температуры и карта на ходу входят в образ.
+Сборка и проверка образа выполняются автоматически в GitHub Actions.
 
 #### Изменения
 
 ##### Новое
 
-- Пакет `jq`.
-- Модули ядра `kmod-inet-diag` и `kmod-tun`.
-- `/myscripts/run-read-temperature.sh` — чтение температуры XADC.
-- Команды LuCI пишут строки `start` и `finish` в syslog через `run_logged`.
-- События кнопок S1 и S2 дублируются в UART (`/dev/console`).
+- Поддержка платы в OpenWrt 25.12.6: Ethernet, NAND, microSD, консоль UART
+  и светодиоды.
+- 19 пакетов автора прошивки собраны под `apk`, менеджер пакетов OpenWrt 25.12;
+  добавлены `jq`, `kmod-inet-diag` и `kmod-tun`. Полный состав — `fork_changes.md`.
+- `nand_install` — установка системы во внутреннюю NAND с пробным запуском
+  и проверкой каждой записанной секции чтением.
+- `/myscripts/run-diag-board.sh` — диагностика платы одним скриптом с итогом
+  `RESULT: PASS` или `RESULT: FAIL`.
+- `/myscripts/run-read-temperature.sh` — температура кристалла из встроенного
+  АЦП XADC.
+- Кнопка S1 — перезагрузка и вход в режим восстановления failsafe; кнопка S2 —
+  повторная аренда DHCP.
+- Команды LuCI и события кнопок пишутся в журнал и на UART.
 
 ##### Изменено
 
-- `nand_install` проверяет каждую записанную секцию чтением.
-- Диагностика собирает свойства узла SDHCI со всех включённых узлов дерева.
-- Проверка образа сверяет манифест, список пакетов и опции ядра.
-- К релизу прикладываются контрольная сумма и размер образа.
+- Источник звука по умолчанию — myMPD (веб-интерфейс MPD), а не радио.
 
 ##### Исправлено
 
-- Ложный `FAIL` определения карты, когда в дереве есть выключенный `sdhci1`.
-- Полярность `cd-gpios`: карта определяется при вставке и извлечении на ходу.
-- Карта в QEMU больше не только для чтения из-за `wp-gpios`.
-- Замечания `actionlint` в конвейере сборки.
+- Карта microSD определяется при загрузке и при вставке или извлечении на ходу;
+  диагностика больше не сообщает ложную ошибку определения карты.
 
 ##### Удалено
 
@@ -51,10 +55,9 @@
 
 #### Совместимость и обновление
 
-Обновление с версии v1.0.0: заменить образ на карте microSD; настройки в оверлее
-сохраняются. На уже установленной системе перед проверкой выполнить `firstboot -y`:
-старая копия скрипта в оверлее перекрывает новую. В образах до этого выпуска
-диагностика даёт ложный `FAIL` определения карты.
+Совместимость с прошивкой автора alexsys87/sdr_fm_receiver_zynq_7010
+не гарантируется: перенос настроек не поддерживается. Это первый выпуск прошивки
+от zevs44/sdr_fm_receiver_zynq_7010. Установка выполняется на чистую карту microSD.
 
 #### Артефакты
 
@@ -62,24 +65,38 @@
 
 #### Установка
 
-Записать образ на карту microSD (Rufus, Win32 Disk Imager или `dd`), вставить
-в плату. Перемычки JP1–JP4 = `0 1 0 1` (TF Card: JP2 = 1, JP4 = 1); значение
-`0 0 0 0` — Cascade JTAG, с ним плата с карты не загрузится. Установка в NAND —
-`docs/03_nand_install.md`.
+Записать образ на чистую карту microSD (Rufus, Win32 Disk Imager или `dd`) и вставить
+в плату. Перемычки JP1–JP4 = `0 1 0 1`: JP2 и JP4 — в положение 1, JP1 и JP3 —
+в 0. Установка в NAND —
+<https://github.com/zevs44/sdr_fm_receiver_zynq_7010/blob/main/docs/03_nand_install_ru.md>.
 
 #### Проверено и не проверено
 
-Проверено: статические проверки образа, манифест и опции ядра, загрузка в QEMU
-с диагностикой (`RESULT: PASS`). Тот же набор файлов продукта проверен на плате:
-три прогона диагностики, установка в NAND с проверкой чтением, загрузка без карты,
-кнопки, карта на ходу. Не проверено: собственный битстрим FPGA и звук на PCM5102,
-запись событий кнопок в UART на этом образе.
+**Проверено**
+
+- Сборка и проверки образа в конвейере.
+- Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
+- На реальной плате: загрузка с карты и из NAND, диагностика, установка в NAND,
+  кнопки, карта на ходу, температура.
+
+**Не проверено**
+
+- Собственный битстрим FPGA и звук на PCM5102: образ использует штатный битстрим
+  автора.
+- Запись событий кнопок в UART на этом образе.
 
 #### Происхождение
 
 Форк репозитория автора: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
-Загрузчик и битстрим взяты из релиза автора. Лицензия — UNLICENSED (все права
-сохранены), см. `LICENSE`. Отличия форка — `fork_changes.md`. База сборки —
+Загрузчик и битстрим взяты из релиза автора. Исходный проект не имеет лицензии
+(UNLICENSED): автор сохраняет все права, права на использование, изменение
+и распространение его кода не предоставлены. Этот репозиторий также не
+предоставляет лицензии; исключение — сторонние компоненты, которые
+распространяются по своим лицензиям (OpenWrt, ядро Linux), см. `LICENSE`.
+Отличия форка — `fork_changes.md`.
+
+#### База сборки
+
 OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 #### Полная история
@@ -90,41 +107,41 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 <a id="english"></a>
 
-### English — OpenWrt for the Antminer S9, v1.0.1
+### OpenWrt for the Antminer S9, v1.0.1 (English)
 
-> OpenWrt 25.12.6 image for the Antminer S9 (Zynq-7010): board diagnostics,
-> NAND installation, and a microSD card that works while the system runs.
+> OpenWrt 25.12.6 image for the Antminer S9 control board (Zynq-7010).
 
 #### Summary
 
-This release adds verification tools, a temperature reader, and logging of LuCI
-commands and button events to the UART. SD card detection is fixed: the card is
-seen both at boot and when inserted at runtime. NAND installation now verifies
-every written section by reading it back.
+The first public release. OpenWrt 25.12.6 does not support this board: the image
+is built from a board backport, the firmware author's packages and this fork's
+build layer. The board boots from a microSD card or from the internal NAND flash;
+diagnostics, installation, buttons, the temperature sensor and card hot-plug are
+part of the image. The image is built and checked automatically in GitHub Actions.
 
 #### Changes
 
 ##### Added
 
-- The `jq` package.
-- Kernel modules `kmod-inet-diag` and `kmod-tun`.
-- `/myscripts/run-read-temperature.sh` — reads the XADC temperature.
-- LuCI commands write `start` and `finish` lines to syslog through `run_logged`.
-- Events of buttons S1 and S2 are mirrored to the UART (`/dev/console`).
+- Board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART console and LEDs.
+- The author's 19 packages built with `apk`, the OpenWrt 25.12 package manager;
+  `jq`, `kmod-inet-diag` and `kmod-tun` are added. The full list is in `fork_changes.md`.
+- `nand_install` — installs the system to the internal NAND with a dry run and
+  read-back verification of every written section.
+- `/myscripts/run-diag-board.sh` — one-script board diagnostics with a
+  `RESULT: PASS` or `RESULT: FAIL` verdict.
+- `/myscripts/run-read-temperature.sh` — XADC die temperature.
+- Button S1 — reboot and failsafe recovery mode; button S2 — DHCP lease renewal.
+- LuCI commands and button events are written to the log and the UART.
 
 ##### Changed
 
-- `nand_install` reads back every written section to verify it.
-- Diagnostics collect SDHCI properties from all enabled device tree nodes.
-- The image check verifies the manifest, the package list and the kernel options.
-- The release ships a checksum and the image size.
+- The default audio source is myMPD (the MPD web interface), not the radio.
 
 ##### Fixed
 
-- A false `FAIL` on card detection when the device tree contains a disabled `sdhci1`.
-- The `cd-gpios` polarity: the card is detected on insert and on removal at runtime.
-- The QEMU card is no longer read-only because of `wp-gpios`.
-- `actionlint` findings in the build pipeline.
+- The microSD card is detected at boot and on insertion or removal at runtime;
+  diagnostics no longer report a false card-detection error.
 
 ##### Removed
 
@@ -136,10 +153,9 @@ every written section by reading it back.
 
 #### Compatibility and upgrade
 
-Upgrade from v1.0.0: replace the image on the microSD card; overlay settings are
-preserved. On an already installed system run `firstboot -y` before checking: the
-old copy of the script in the overlay shadows the new one. Images older than this
-release report a false `FAIL` on card detection.
+Compatibility with the firmware from alexsys87/sdr_fm_receiver_zynq_7010 is not
+guaranteed: settings migration is not supported. This is the first release from
+zevs44/sdr_fm_receiver_zynq_7010. Install to a clean microSD card.
 
 #### Artifacts
 
@@ -147,24 +163,37 @@ release report a false `FAIL` on card detection.
 
 #### Installation
 
-Write the image to a microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
-into the board. Jumpers JP1-JP4 = `0 1 0 1` (TF Card: JP2 = 1, JP4 = 1); the value
-`0 0 0 0` is Cascade JTAG and the board will not boot from the card with it. NAND
-installation — `docs/03_nand_install.md`.
+Write the image to a clean microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
+into the board. Jumpers JP1-JP4 = `0 1 0 1`: JP2 and JP4 in position 1, JP1 and
+JP3 in 0. NAND installation —
+<https://github.com/zevs44/sdr_fm_receiver_zynq_7010/blob/main/docs/03_nand_install.md>.
 
 #### Verification
 
-Checked: static image checks, the manifest and kernel options, and a QEMU boot with
-diagnostics (`RESULT: PASS`). The same set of product files was checked on the board:
-three diagnostic runs, NAND installation with read-back verification, boot without
-the card, buttons, and the card inserted at runtime. Not checked: the project's own
-FPGA bitstream and sound on the PCM5102, and button events in the UART on this image.
+**Checked**
+
+- The image build and checks in the pipeline.
+- A QEMU boot with diagnostics: `RESULT: PASS`.
+- On the real board: boot from the card and from NAND, diagnostics, NAND
+  installation, buttons, card hot-plug and temperature.
+
+**Not checked**
+
+- The project's own FPGA bitstream and sound on the PCM5102: the image uses the
+  author's stock bitstream.
+- Button events over the UART on this image.
 
 #### Origin
 
 A fork of the author's repository: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
-The bootloader and the bitstream come from the author's release. License — UNLICENSED
-(all rights reserved), see `LICENSE`. The fork delta — `fork_changes.md`. Build base —
+The bootloader and the bitstream come from the author's release. The upstream
+project has no license (UNLICENSED): the author reserves all rights and grants no
+right to use, modify or distribute its code. This repository also grants no
+license; third-party components keep their own licenses (OpenWrt, the Linux
+kernel), see `LICENSE`. The fork delta — `fork_changes.md`.
+
+#### Build base
+
 OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 #### Full history
