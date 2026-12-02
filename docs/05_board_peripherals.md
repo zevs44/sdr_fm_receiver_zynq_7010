@@ -123,23 +123,38 @@ means adding a PWM module and counters to the design.
 
 ## SD card detect and write protection
 
-The microSD socket has both switches wired to the PS: card detect on MIO46
-(`CD_SW`) and write protect on MIO50 (`CD_WP`). The state was checked on the
-board on 2026-12-01 (image `v1.0.1`).
+**In short: this is not a defect.** The microSD card is detected at boot and when
+inserted or removed at runtime. Write protection is deliberately not connected:
+the card is always writable. Below is what was done and why.
 
-**Card detect.** `target_patches/0350_zynq_sd_card_detect.patch` adds `cd-gpios`
-to the `sdhci0` node; the polarity `0x1` is confirmed by effect: the kernel
-prints `sdhci-arasan e0100000.mmc: Got CD GPIO`, the card is registered at boot
-(`mmc0:0001 SD16G`) and detected on insertion and removal at runtime
-(`mmc0: new high speed SDHC card`). A direct `devmem` measurement is not needed:
-with the wrong value the board would not boot from the card; the rollback is to
-reflash the previous release image and swap `0x1` for `0x0`.
+### Card detect
 
-**Write protection.** `wp-gpios` is not declared: QEMU read the line as asserted
-write protection and the root filesystem could not be mounted read-write. On the
-board `/sys/block/mmcblk0/ro` reads 0 and the card is writable; the MIO50 line is
-not used. Measuring the `CD_WP` polarity is needed only if `wp-gpios` is added by
-a separate patch; the recipe is in `target_patches/README.md`.
+The microSD slot tells the processor whether a card is inserted. The signal goes
+over MIO46 (`CD_SW`, card detect). The patch
+`target_patches/0350_zynq_sd_card_detect.patch` adds this line to the hardware
+description (device tree) as `cd-gpios`. Without it the kernel does not know about
+the slot switch.
+
+The signal is active low; the patch stores this as `0x1`. It does not need
+a separate measurement: the result confirms it. The kernel prints
+`sdhci-arasan e0100000.mmc: Got CD GPIO`, the card is registered at boot
+(`mmc0:0001 SD16G`) and appears in the log when inserted at runtime
+(`mmc0: new high speed SDHC card`). With the opposite level the board would not
+boot from this card: the root filesystem is on it.
+
+To roll back, use the previous release image and change `0x1` to `0x0` in the
+patch.
+
+### Write protection
+
+The slot's write-protect switch is wired to MIO50 (`CD_WP`), but it is
+deliberately not added to the hardware description (`wp-gpios` is not declared).
+The reason: in the QEMU emulator this line read as "write protection on", and the
+system could not mount the root filesystem read-write. On the real board the card
+is writable: `/sys/block/mmcblk0/ro` reads 0. The MIO50 line is not used.
+
+If write protection is needed, add it by a separate patch; the `CD_WP` level then
+has to be measured. The recipe is in `target_patches/README.md`.
 
 ## Notes and limits
 
