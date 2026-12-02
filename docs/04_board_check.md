@@ -1,9 +1,9 @@
 # Board check: the `run-diag-board.sh` diagnostics script
 
 The script collects the state of the Antminer S9 board (Zynq-7010) into a single
-log: the system, memory, the user script directory, the device tree, the radio
-path, sound, NAND, network and services. Every check prints `PASS`, `FAIL` or
-`SKIP`; the summary is the `TOTAL` and `RESULT` lines.
+log: the system, memory, the `/myscripts` directory, the hardware description
+(device tree), radio, sound, NAND, network and services. Every check prints
+`PASS`, `FAIL` or `SKIP`; the summary is the `TOTAL` and `RESULT` lines.
 
 The same script runs on the board and inside QEMU during the build. A user runs
 it with the default parameters; the pipeline runs it with `--profile qemu`,
@@ -27,37 +27,36 @@ which skips the checks that need the FPGA and NAND.
 
 ## Requirements
 
-- The `files/` overlay ships the `/myscripts` directory and the
-  `/myscripts/run-diag-board.sh` script.
+- The `/myscripts` directory and the `run-diag-board.sh` script are part of the
+  image.
 - For the LuCI launch — `luci-app-commands` (included in the image).
 - Root rights: the script reads `/proc/mtd`, runs `fw_printenv` and
   `nand_install --dry-run`.
 
-Mode `777` on the directory and the script is set by `uci-defaults` on the first
-boot (`/etc/uci-defaults/91_board_scripts`). If the modes are missing, run
-`chmod 777 /myscripts /myscripts/run-diag-board.sh`. If the directory already
-existed with your own files, the installation leaves them alone: the image ships
-only its own `run-diag-board.sh` and never clears the directory.
+On the first boot the image sets mode `777` on the directory and the script
+(`/etc/uci-defaults/91_board_scripts`). If the modes are missing, run
+`chmod 777 /myscripts /myscripts/run-diag-board.sh`. Your own files in the
+directory are left alone: the image adds only its `run-diag-board.sh`.
 
 ## Checks at a glance
 
 | Group | Check | Expected result | In QEMU |
 |---|---|---|---|
 | System | `/etc/openwrt_release` with `DISTRIB_ID` | the OpenWrt version is printed | yes |
-| System | root is `squashfs` or `ubifs`; a squashfs image mounts `/rom` and puts an overlay on `/` | read-only root with a writable overlay | yes |
-| System | `MemTotal` at least 400 000 kB | 512 MB or 1 GB | yes |
+| System | the root filesystem is `squashfs` or `ubifs`; writes go to the `overlay` layer | read-only root, changes are kept in `overlay` | yes |
+| System | `MemTotal` in `/proc/meminfo` is at least 400 000 kB (about 390 MB) | a 512 MB or 1 GB board | yes |
 | `/myscripts` | directory exists, mode `777` | a user may write there | yes |
 | `/myscripts` | `run-diag-board.sh` present, mode `777` | the script ships in the image | yes |
-| Device tree | nodes `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | addresses match `design_1.bd` | yes |
+| Device tree | nodes `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | the PL nodes are present | yes |
 | Device tree | six NAND partition labels | `boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs` | yes |
-| Device tree | no `earlyprintk` in `/proc/cmdline` | the spare parameter is gone | yes |
-| LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the built-in LED driver bound the DTS nodes; `s9:red:inner` is active-low (DTS flag `0x1`) | `SKIP` |
+| Device tree | no `earlyprintk` in `/proc/cmdline` | the kernel debug parameter is gone | yes |
+| LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the LEDs are controlled; the inner one is active low | `SKIP` |
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
-| XADC | iio device named `xadc` | the internal ADC node is enabled, die temperature is readable | `SKIP` |
-| Buttons | the device tree has a `gpio-keys` node; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | checked |
+| XADC | iio device named `xadc` | the internal ADC is enabled, die temperature is readable | `SKIP` |
+| Buttons | the hardware description has `gpio-keys`; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | checked |
 | LuCI commands | the wrapper is executable, every `luci.@command` entry starts with it, a self-test call reaches syslog | custom commands from the web interface are logged | yes (syslog part `SKIP`) |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
-| SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works, `cd-gpios` polarity is correct | `SKIP` |
+| SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
 | Radio | `/dev/radio0` | the driver found the FPGA device | `SKIP` |
 | Sound | the `audio` card in `/proc/asound/cards` | the ALSA path and `simple-audio-card` are up | `SKIP` |
@@ -74,37 +73,24 @@ only its own `run-diag-board.sh` and never clears the directory.
 
 ## Testing a new image on a card that was used before
 
-Writing a new image does not always remove the overlay: on this board the overlay
-lives in the free space of the SD card (`rootfs_data`), and the first boot of the
-previous image may have left files there. A file copied into the overlay — for
-example `/myscripts/run-diag-board.sh`, which `uci-defaults` changes the mode of —
-then hides the new copy from the image, and the log describes a mix of two builds.
+Writing a new image does not always remove the overlay — the layer of changes on
+top of the image. On this board it lives in the free space of the SD card. If an
+old `/myscripts/run-diag-board.sh` remains in the overlay, it hides the new copy,
+and the log mixes two builds.
 
-Clear the overlay on the board, after the new image has booted from the card:
+Clear the overlay before checking:
 
 ```sh
 firstboot -y && reboot
 ```
 
-After the reboot the overlay is empty, `uci-defaults` runs again, and the scripts
-come from the image. The same command removes the configuration: network settings,
-the generated MAC and the hostname are created anew on the first boot of the fresh
-overlay.
-
-A card that never held an OpenWrt system does not need this step; running it on an
-empty overlay is harmless. Do not run it on a system whose packages and settings
-you want to keep.
+The command also removes the configuration: network settings, MAC and hostname
+are created anew on the first boot. A new card does not need this step. Do not
+run it on a system whose settings you want to keep.
 
 ## Running it
 
-### Over UART
-
-```sh
-/myscripts/run-diag-board.sh
-```
-
-The output goes to the console and to `/tmp/run-diag-board.log` at the same time.
-A UART log (PuTTY, `All session output`) keeps the same text in full.
+Check the bootloader first, then the system.
 
 ### Before boot: U-Boot
 
@@ -122,6 +108,15 @@ mtd list
 
 Expected: `DRAM: … 1 GiB` or `512 MiB`; in `fatls` — the expected files,
 including `system.bit.gz`.
+
+### Over UART
+
+```sh
+/myscripts/run-diag-board.sh
+```
+
+The output goes to the console and to `/tmp/run-diag-board.log` at the same time.
+A UART log (PuTTY, `All session output`) keeps the same text in full.
 
 ### Over SSH
 
@@ -169,8 +164,8 @@ makes its decision on them.
 ## PS LED defaults
 
 All three PS LEDs are off after the first boot. `s9:red:inner` is wired
-active-low; the device tree declares the flag `0x1`, so `brightness=1` turns it
-on and `brightness=0` turns it off. The defaults are written once by
+active-low, but the rule for the user is the same: `brightness=1` turns it on,
+`0` turns it off. The defaults are written once by
 `/etc/uci-defaults/98_antminer_leds`.
 
 Read the state of all three LEDs in one loop:
@@ -182,8 +177,7 @@ done
 ```
 
 Control one LED at a time: `brightness=1` turns the LED on, `brightness=0` turns
-it off. `s9:red:inner` follows the same rule: the kernel inverts the active-low
-line, so `1` still means on.
+it off.
 
 ```sh
 echo 1 > /sys/class/leds/s9:red:usr/brightness      # red, user: on
@@ -201,11 +195,11 @@ brightness is overwritten. Turn the trigger off first:
 
 ## Checking buttons S1 and S2
 
-Both buttons are `gpio-keys` nodes; `gpio-button-hotplug` delivers events and
-`/etc/hotplug.d/button/00_log` writes every event to syslog and to the serial
-console (`/dev/console`, UART `ttyPS0`). The module does not
-create a `/dev/input` device, so `/proc/bus/input/devices` stays empty: the check
-verifies the DT node, the loaded module and the handler instead.
+Both buttons are declared in the hardware description as `gpio-keys`.
+`gpio-button-hotplug` delivers events, and `/etc/hotplug.d/button/00_log` writes
+every press to syslog and to the serial console (`/dev/console`, UART `ttyPS0`).
+This driver does not create a `/dev/input` device: the diagnostics check the
+button description, the module and the handler.
 
 The event name comes from the key code, not from the node label: the driver maps
 `linux,code` to a fixed name (`0x198` → `reset`, `0x168` → `vendor`) and procd
@@ -227,16 +221,19 @@ and reports as `vendor`.
 
 ## Logging of custom commands
 
-Custom commands run through `/usr/libexec/antminer/run_logged` and leave two
+The wrapper `/usr/libexec/antminer/run_logged` runs a command and writes two
 syslog lines: `luci-command: start: <name>` before the command and
-`luci-command: finish: <name> rc=<code> elapsed=<seconds>s` after it. The exit
-code of the wrapper is the exit code of the command. The wrapper is an image
-helper, not a user script; `/myscripts` stays free for user files.
+`luci-command: finish: <name> rc=<code> elapsed=<seconds>s` after it. The
+wrapper's exit code is the command's exit code.
 
-When a command is started from LuCI, the same two lines and the command output
-are also printed to the serial console (`/dev/console`): `logd` does not mirror
-syslog to UART by itself. A wrapper started from the console does not duplicate
-its output.
+When LuCI starts a command, its output is not attached to a terminal. To show it
+on the serial console, the wrapper repeats the two log lines and the command
+output in `/dev/console`. syslog itself does not print them to the console. When
+the wrapper is started from the console, the output already goes to the terminal,
+so no repeat is needed.
+
+The wrapper is part of the image, not a user script: use `/myscripts` for your
+own scripts.
 
 **From the console.** Run a command through the wrapper and read the log:
 
@@ -308,17 +305,14 @@ Then:
    for the SD card and stops when the card is absent.
 3. Power on with the UART terminal running and save the full log (PuTTY:
    `All session output`).
-4. Expected lines: the SPL reads U-Boot from NAND at offset `0x80000`; U-Boot
-   runs `nandboot` — reads `fpga`, loads the bitstream, reads `kernel`, starts
-   the kernel with `ubi.mtd=5`.
+4. Expected: U-Boot reads the bitstream and the kernel from NAND, and the kernel
+   mounts the root filesystem from UBI.
 5. If the board does not start, restore TF Card mode (`0 1 0 1`), insert the SD
    card, boot from it and send the UART log together with the LED state.
 
-The `nand_install` script writes `uboot.bin` (U-Boot 2016.03, NAND boot commands
-baked in) to the `uboot` partition. `u-boot.img` (2025.01) is used only on the
-SD FAT partition. A steady red LED does not identify the failing stage:
-`PS_MIO37_LED_R` is driven by the PS and stays lit when the PS never reaches the
-console.
+The installer writes the NAND bootloader `uboot.bin`; `u-boot.img` is used only
+for booting from the SD card. A steady red LED does not show the failing stage:
+it stays lit while the processor has not reached the console.
 
 ## Transferring the log
 
@@ -337,24 +331,21 @@ separate check set for the pipeline.
 
 ## Updating
 
-A new check is added to `files/myscripts/run-diag-board.sh` together
-with a row in the table above. Scripts in the directory use the `.sh` suffix and
-mode `777`. Checks that apply to the board only must report `SKIP` in the `qemu`
-profile; otherwise every build starts failing.
+A new check is added to `files/myscripts/run-diag-board.sh` and to the table in
+this document. Scripts in the directory use the `.sh` suffix and mode `777`.
+Checks that apply to the board only must report `SKIP` in the `qemu` profile;
+otherwise every build starts failing.
 
 ## Limits
 
 - QEMU does not emulate the FPGA or NAND: radio, sound and NAND writing are
   verified on the board only.
-- QEMU does not emulate the MIO pull-ups: the active-low buttons read as pressed,
-  and preinit can enter failsafe mode on the button event. The smoke step clears
-  the active-low flag of the `gpio-keys` buttons in its copy of the device tree,
-  so the line reads released as on the board; the rest of the tree is unchanged.
-  Button behaviour itself is verified on the board only.
+- QEMU does not emulate the MIO pull-ups: the buttons may read as pressed, so
+  their behaviour is verified on the real board only.
 - The sound check confirms the path up to J2 (PDM). The external I2S on
   connector J6 appears only after a custom bitstream is built.
 - The diagnostics step does not write to NAND: `nand_install` runs with
   `--dry-run`; the install itself is described above.
-- Signal levels and edges are not measured by commands — a scope is required.
-- PL indicator polarity is observed visually; the SD card detect polarity is proven
-  only by the card appearing as `/dev/mmcblk0`.
+- The script checks the software state. It does not measure electrical levels or
+  signal edges; a scope is required for that.
+- PL LEDs are checked visually, and card detection by `/dev/mmcblk0` appearing.

@@ -160,10 +160,10 @@ has to be measured. The recipe is in `target_patches/README.md`.
 
 - The board has no USB connector, although the device tree keeps `usb0` enabled
   from the upstream board support.
-- The bitstream still generates the J2 and J4 signals, but those headers are not
+- The bitstream generates the J2 and J4 signals, but those headers are not
   soldered: the signals have nowhere to go.
 - The four PL LEDs show reception status from the bitstream (stereo lock, station
   found, RDS sync, audio heartbeat); Linux does not control them.
-- Everything above was checked against the schematic and the device tree; the
-  buzzer footprint is empty, the SD card detect was verified on the board by
-  effect (2026-12-01, v1.0.1), and the write-protect line is not used.
+- Everything above was checked against the schematic and the hardware
+  description; the buzzer footprint is empty, the SD card detect was verified on
+  the board, and the write-protect line is not used.

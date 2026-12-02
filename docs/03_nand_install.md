@@ -4,20 +4,21 @@ The package `nand-install` adds `/sbin/nand_install`. It writes the running
 system, the bootloader, the FPGA bitstream and the kernel from the SD card into
 the board NAND.
 
-The **idea is the author's**: a script from his second project
-[`Antminer_S9_OpenWRT`](https://github.com/alexsys87/Antminer_S9_OpenWRT). This
-package keeps his write order and adds safety checks.
+The script builds on the author's idea
+([`Antminer_S9_OpenWRT`](https://github.com/alexsys87/Antminer_S9_OpenWRT)):
+the write order is kept, safety checks are added.
 
 ## What it does
 
-| Mode | Writes |
+| Mode | What it does |
 |---|---|
-| `--full` (default) | root filesystem into UBI, then `boot`, `uboot`, `uboot_env`, `fpga`, `kernel` |
-| `--system` | root filesystem only; the bootloader is not touched |
+| `--full` (default) | writes the root filesystem into UBI, then `boot`, `uboot`, `uboot_env`, `fpga`, `kernel` |
+| `--system` | writes the root filesystem only; the bootloader is not touched |
+| `--dry-run` | writes nothing: runs the checks, prints the plan and creates a stamp valid for 10 minutes |
 
-The root filesystem is copied from `/rom` — the read-only squashfs of the
-running system — not from the live overlay. Temporary files and the SD card
-itself are therefore never copied.
+The root filesystem is copied from `/rom` — the immutable part of the running
+system, not from the overlay layer. Temporary files and the SD card itself are
+therefore never copied.
 
 ## Safety model
 
@@ -44,9 +45,9 @@ nand_install --dry-run          # check the plan, nothing is written
 nand_install                    # asks for the word INSTALL
 ```
 
-From LuCI (if `luci-app-commands` is installed): *System → Commands* has two
-entries, `NAND: dry-run` and `NAND: install`. Run the dry-run first; the
-install entry works only within 10 minutes after it.
+From LuCI: *System → Commands* has two entries, `NAND: dry-run` and
+`NAND: install`. Run the dry-run first; the install entry works only within
+10 minutes after it.
 
 ## Requirements
 
@@ -56,31 +57,25 @@ install entry works only within 10 minutes after it.
 
 ## Limits
 
-- **NAND boot needs the environment in the redundant format.** The NAND U-Boot
-  (`uboot.bin`, 2016.03) keeps its environment in the `uboot_env` partition as
-  two 128-Kb copies with a serial byte in `flags`. The earlier file was a single
-  512-Kb copy made for the SD U-Boot, so the NAND bootloader reported
-  `bad CRC, using default environment` and fell back to the Bitmain layout.
-  The NAND image is generated from `bootloader/env_vars.txt`,
-  and `/etc/fw_env.config` lists both copies. The FAT partition keeps two files:
-  `uboot_env.bin` for the SD U-Boot and `uboot_env_nand.bin` for the NAND one;
-  the installer writes the second into the `uboot_env` partition. Booting from
-  NAND has been verified on the board: after `nand_install --full`, set the boot
-  jumpers to NAND (`0 1 0 0`), remove the card and power on. If it fails, boot
-  from the card again.
-- **SD and NAND use different U-Boot images.** `u-boot.img` (2025.01) is loaded by
-  the SPL from the FAT partition of the SD card. `uboot.bin` (2016.03) is loaded
-  by the SPL from the NAND `uboot` partition and carries the NAND boot commands
-  (`bootcmd=run $modeboot`). The installer writes `uboot.bin`; writing
-  `u-boot.img` to NAND does not give a bootable system.
-- **NAND must use on-die ECC.** The board DTS sets `nand-ecc-mode = "on-die"`,
-  `nand-on-flash-bbt` and the author's timings. The BootROM and the SPL read the
-  partitions with the chip's on-die ECC (Micron `2c:da`). If the kernel writes
-  them with hardware ECC, the board does not start: the red LED lights and there
-  is no console output. The installer refuses `--full` unless `boot.bin` contains
-  the NAND driver (`OnDie ECC` marker); `--force` bypasses the check for recovery.
-- The script does not create the partition table and does not change the device
-  tree.
+- **NAND bootloader environment.** The loader keeps its environment in the
+  `uboot_env` partition as two 128-Kb copies with a copy number. The file
+  `bootloader/uboot_env_nand.bin` is built from `bootloader/env_vars.txt`, and
+  `/etc/fw_env.config` lists both copies. The FAT partition keeps
+  `uboot_env.bin` for the SD loader and `uboot_env_nand.bin` for NAND; the
+  installer writes the second. After `nand_install --full`, set the boot jumpers
+  to NAND (`0 1 0 0`), remove the card and power on. If it fails, boot from the
+  card again.
+- **SD and NAND use different bootloaders.** `u-boot.img` boots from the SD card,
+  `uboot.bin` boots from NAND. The installer writes `uboot.bin`; it carries the
+  NAND boot commands.
+- **NAND uses on-die ECC.** The hardware description sets
+  `nand-ecc-mode = "on-die"`, `nand-on-flash-bbt` and the author's timings. If
+  the kernel writes with hardware ECC, the board does not start: the red LED
+  lights and there is no console output. The installer refuses `--full` unless
+  `boot.bin` contains the NAND driver (`OnDie ECC` marker); `--force` bypasses
+  the check for recovery.
+- The script does not create the partition table and does not change the
+  hardware description.
 - It does not verify the filesystem after writing; that is done by the build
   checks and by booting the board.
 - A failed bootloader write cannot be repaired from NAND; boot from the SD card
