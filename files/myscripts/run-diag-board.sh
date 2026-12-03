@@ -354,6 +354,8 @@ fi
 sec "4. radio path"
 if [ "$PROFILE" = "qemu" ]; then
 	skip "radio driver: FPGA is not emulated in QEMU"
+	skip "FM radio: /dev/mem and PL registers are not emulated in QEMU"
+	skip "FM transmitter: /dev/mem and PL registers are not emulated in QEMU"
 else
 	if [ -e /dev/radio0 ]; then
 		pass "radio driver: /dev/radio0"
@@ -361,6 +363,33 @@ else
 		fail "radio driver: /dev/radio0 is missing"
 	fi
 	show "v4l2-ctl --list-devices" v4l2-ctl --list-devices
+	if [ -x /usr/bin/fm_radio ]; then
+		pass "FM radio: /usr/bin/fm_radio is present"
+	else
+		fail "FM radio: /usr/bin/fm_radio is missing"
+	fi
+	# Кнопки LuCI (fm_radio и fmtx) пишут в регистры PL через mmap /dev/mem;
+	# драйвер ядра работает через ioremap и без /dev/mem.
+	if [ -e /dev/mem ]; then
+		pass "FM radio: /dev/mem is present (LuCI controls can map PL registers)"
+	else
+		fail "FM radio: /dev/mem is missing — LuCI controls cannot reach PL registers (enable CONFIG_DEVMEM)"
+	fi
+	if [ -x /usr/bin/fmtx ]; then
+		pass "FM transmitter: /usr/bin/fmtx is present"
+	else
+		fail "FM transmitter: /usr/bin/fmtx is missing"
+	fi
+	if command -v ubus >/dev/null 2>&1; then
+		fmtx_info=$(ubus call fmtx get_info 2>/dev/null)
+		case "$fmtx_info" in
+			*Error*) fail "FM transmitter: ubus get_info reports: $fmtx_info" ;;
+			*'"info"'*) pass "FM transmitter: ubus get_info answers" ;;
+			*) skip "FM transmitter: ubus get_info gave no answer" ;;
+		esac
+	else
+		skip "FM transmitter: ubus is missing"
+	fi
 fi
 
 # ── 5. Звук ──────────────────────────────────────────────────────────────
@@ -406,6 +435,7 @@ fi
 sec "6. NAND"
 if [ "$PROFILE" = "qemu" ]; then
 	skip "NAND partitions: NAND is not emulated in QEMU"
+	skip "NAND space: UBI is not emulated in QEMU"
 	skip "U-Boot environment: the uboot_env partition is unavailable in QEMU"
 	skip "nand_install --dry-run: QEMU has no NAND and no SD card as /dev/mmcblk0p1"
 else
@@ -425,6 +455,21 @@ else
 		fail "NAND partitions: /proc/mtd is empty — the driver did not load"
 	fi
 	show "cat /proc/mtd" cat /proc/mtd
+
+	# Свободное место в NAND: df показывает размер тома UBIFS после вычета
+	# журнала и резерва. Порог 20 MiB — запас для пакетов и журналов.
+	nand_size=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $2 }')
+	nand_avail=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+	if [ -n "$nand_size" ] && [ -n "$nand_avail" ]; then
+		if [ "$nand_avail" -ge 20480 ]; then
+			pass "NAND space: $((nand_avail / 1024)) MiB free of $((nand_size / 1024)) MiB"
+		else
+			fail "NAND space: only $((nand_avail / 1024)) MiB free of $((nand_size / 1024)) MiB"
+		fi
+	else
+		fail "NAND space: df failed for /"
+	fi
+	show "ubinfo -d 0" ubinfo -d 0
 
 	if [ -f /etc/fw_env.config ]; then
 		pass "U-Boot environment: /etc/fw_env.config is present"
@@ -513,6 +558,25 @@ else
 	else
 		fail "uhttpd service: not running"
 	fi
+fi
+if pgrep -f '/usr/bin/mympd' >/dev/null 2>&1; then
+	pass "myMPD service: running"
+else
+	fail "myMPD service: /usr/bin/mympd is not running"
+fi
+if grep -q ':1F90 ' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+	pass "myMPD: listening on port 8080"
+else
+	fail "myMPD: port 8080 is not listening"
+fi
+if command -v mpc >/dev/null 2>&1; then
+	if mpc status >/dev/null 2>&1; then
+		pass "MPD: mpc status answers"
+	else
+		fail "MPD: mpc cannot reach the server on localhost:6600"
+	fi
+else
+	skip "MPD: mpc client is missing"
 fi
 tail_log=$(logread 2>/dev/null | tail -n 15)
 if [ -n "$tail_log" ]; then

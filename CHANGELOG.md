@@ -37,6 +37,8 @@
 - Команды LuCI и события кнопок пишутся в журнал и на UART.
 - Пакет `openssh-sftp-server`: SFTP работает через `dropbear`, который
   запускает внешний `/usr/libexec/sftp-server`.
+- Диагностика печатает свободное место NAND и проверяет FM-радио,
+  FM-передатчик и myMPD.
 
 ##### Изменено
 
@@ -143,6 +145,8 @@ part of the image. The image is built and checked automatically in GitHub Action
 - LuCI commands and button events are written to the log and the UART.
 - The `openssh-sftp-server` package: SFTP works through `dropbear`, which
   runs the external `/usr/libexec/sftp-server`.
+- The diagnostics report NAND free space and check FM radio, the FM
+  transmitter and myMPD.
 
 ##### Changed
 

@@ -57,9 +57,12 @@ directory are left alone: the image adds only its `run-diag-board.sh`.
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
 | Radio | `/dev/radio0` | the driver found the FPGA device | `SKIP` |
+| Radio, LuCI | `/usr/bin/fm_radio` and `/dev/mem` | the FM radio buttons in LuCI can write the PL registers | `SKIP` |
+| FM transmitter | `/usr/bin/fmtx`; `ubus call fmtx get_info` answers without an error | the FM transmitter buttons in LuCI work | `SKIP` |
 | Sound | the `audio` card in `/proc/asound/cards` | the ALSA path and `simple-audio-card` are up | `SKIP` |
 | Sound, `--sound` | playback of a tone on J2 (PDM) | the stream opens, audio reaches the delta-sigma DAC | `SKIP` |
 | NAND | `/proc/mtd` with six labels | the NAND driver and layout are loaded | `SKIP` |
+| NAND | free space: `df -Pk /`, `ubinfo -d 0` | at least 20 MiB free; volume size and LEB are printed | `SKIP` |
 | NAND | `/etc/fw_env.config` and `fw_printenv` | the U-Boot environment is read from `uboot_env` | `SKIP` |
 | NAND | `nand_install --dry-run` | sizes match, writing is possible | `SKIP` |
 | Network | `eth0` with a DHCP address | the network works | `SKIP` |
@@ -67,6 +70,7 @@ directory are left alone: the image adds only its `run-diag-board.sh`.
 | Network | `/etc/antminer-mac` | a persistent MAC was created | yes |
 | Network | `network.lan.proto = dhcp` | the network configuration was applied | yes |
 | Services | `/www/cgi-bin/luci` and `uhttpd` | the web interface is reachable | `SKIP` for the service |
+| Services | `mympd` is running, port 8080 listens, `mpc status` answers | the myMPD web interface and MPD work | yes |
 | b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed | `SKIP` |
 
 ## Testing a new image on a card that was used before
