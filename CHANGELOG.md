@@ -35,9 +35,8 @@
 - Кнопка S1 — перезагрузка и вход в режим восстановления failsafe; кнопка S2 —
   повторная аренда DHCP.
 - Команды LuCI и события кнопок пишутся в журнал и на UART.
-- Пакет `openssh-sftp-server`. Подсистему SFTP предоставляет только
-  `openssh-server`; с текущим `dropbear` пакет лежит в образе, но SFTP
-  не включается.
+- Пакет `openssh-sftp-server`: SFTP работает через `dropbear`, который
+  запускает внешний `/usr/libexec/sftp-server`.
 
 ##### Изменено
 
@@ -142,9 +141,8 @@ part of the image. The image is built and checked automatically in GitHub Action
 - `/myscripts/run-read-temperature.sh` — XADC die temperature.
 - Button S1 — reboot and failsafe recovery mode; button S2 — DHCP lease renewal.
 - LuCI commands and button events are written to the log and the UART.
-- The `openssh-sftp-server` package. Only `openssh-server` provides the SFTP
-  subsystem; with the current `dropbear` the package is present but SFTP is
-  not enabled.
+- The `openssh-sftp-server` package: SFTP works through `dropbear`, which
+  runs the external `/usr/libexec/sftp-server`.
 
 ##### Changed
 
