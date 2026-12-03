@@ -46,6 +46,8 @@ on:
       - "bitstream/**"
       - "scripts/**"
       - ".openwrt-version"
+      - "CHANGELOG.md"
+      - "release_notes.json"
       - ".github/workflows/01_build.yml"
     tags: ["v*"]
 
