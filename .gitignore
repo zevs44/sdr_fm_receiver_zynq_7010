@@ -13,3 +13,6 @@
 
 # загрузчик поставляется готовым (boot.bin, u-boot.img, uboot_env.bin)
 !bootloader/*.img
+
+# Local tooling (actionlint, editor settings)
+.claude/
