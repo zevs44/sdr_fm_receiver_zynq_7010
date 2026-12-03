@@ -66,6 +66,10 @@
   по результату `speaker-test`.
 - Кнопки FM-радио и FM-передатчика в LuCI работают: в ядре включён `/dev/mem`,
   через который `fmtx` и `fm_radio` пишут в регистры PL.
+- Диагностика предупреждает, если оверлей на карте перекрывает
+  `/myscripts/run-diag-board.sh` копией прошлой установки.
+- Установщик больше не печатает `tr: write error` при проверке сигнатуры
+  загрузчика.
 
 ##### Удалено
 
@@ -194,6 +198,10 @@ part of the image. The image is built and checked automatically in GitHub Action
   comes from the `speaker-test` result.
 - The FM radio and FM transmitter buttons in LuCI work: the kernel now provides
   `/dev/mem`, which `fmtx` and `fm_radio` use to write the PL registers.
+- Diagnostics warn when the card overlay shadows
+  `/myscripts/run-diag-board.sh` with a copy from an earlier installation.
+- The installer no longer prints `tr: write error` while checking the
+  bootloader signature.
 
 ##### Removed
 
