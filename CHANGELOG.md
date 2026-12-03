@@ -18,6 +18,19 @@
 установка системы, кнопки, датчик температуры и карта на ходу входят в образ.
 Сборка и проверка образа выполняются автоматически в GitHub Actions.
 
+#### Ключевые изменения
+
+- Поддержка платы Antminer S9 в OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
+- 19 пакетов автора прошивки собраны под `apk`; добавлены `jq` и модули ядра.
+- Установка системы во внутреннюю NAND с проверкой каждой записанной секции.
+- Диагностика платы одним скриптом с итогом `RESULT: PASS` или `RESULT: FAIL`.
+- Температура кристалла XADC и управление кнопками S1 и S2.
+- Команды LuCI и события кнопок пишутся в журнал и на UART.
+- Кнопки FM-радио и FM-передатчика в LuCI работают через `/dev/mem`.
+- SFTP через `dropbear` и пакет `openssh-sftp-server`.
+- Диагностика печатает свободное место NAND и проверяет FM и myMPD.
+- Проверка звука ставит вердикт по результату воспроизведения.
+
 #### Изменения
 
 ##### Новое
@@ -95,6 +108,13 @@
 - Воспроизведение звука на поддерживаемом формате: исправленная проверка
   на плате ещё не прогонялась.
 
+#### Лицензия
+
+Исходный проект не имеет лицензии (UNLICENSED): автор сохраняет все права,
+права на использование, изменение и распространение его кода не предоставлены.
+Этот репозиторий также не предоставляет лицензии; сторонние компоненты
+распространяются по своим лицензиям (OpenWrt, ядро Linux), см. `LICENSE`.
+
 #### Происхождение
 
 Форк репозитория автора: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
@@ -128,6 +148,19 @@ is built from a board backport, the firmware author's packages and this fork's
 build layer. The board boots from a microSD card or from the internal NAND flash;
 diagnostics, installation, buttons, the temperature sensor and card hot-plug are
 part of the image. The image is built and checked automatically in GitHub Actions.
+
+#### Key changes
+
+- Antminer S9 board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
+- The author's 19 packages built with `apk`; `jq` and kernel modules are added.
+- NAND installation with read-back verification of every written section.
+- One-script board diagnostics with `RESULT: PASS` or `RESULT: FAIL`.
+- XADC die temperature and S1/S2 buttons.
+- LuCI commands and button events are written to the log and the UART.
+- FM radio and FM transmitter buttons in LuCI work through `/dev/mem`.
+- SFTP through `dropbear` and the `openssh-sftp-server` package.
+- Diagnostics report NAND free space and check FM and myMPD.
+- The sound check takes its verdict from the playback result.
 
 #### Changes
 
@@ -202,6 +235,13 @@ JP3 in 0. NAND installation —
   author's stock bitstream.
 - Sound playback in a supported format: the fixed check has not run on the board
   yet.
+
+#### License
+
+The upstream project has no license (UNLICENSED): the author reserves all rights
+and grants no right to use, modify or distribute its code. This repository also
+grants no license; third-party components keep their own licenses (OpenWrt, the
+Linux kernel), see `LICENSE`.
 
 #### Origin
 
