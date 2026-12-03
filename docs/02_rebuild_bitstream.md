@@ -207,9 +207,8 @@ Logs: `vivado.log` and `vivado.jou` next to the project; run reports under
 
 ## 11. Where this fork expects the bitstream
 
-The build layer of this repository picks up `bitstream/system.bit.gz` and puts it
-into the FAT partition of the generated image. See [build.md](../build.md) and
-`bitstream/README.md`.
+The fork's build layer and the bitstream location in the image are described
+in `fork_changes.md` (section 3.7).
 
 ---
 

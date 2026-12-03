@@ -192,6 +192,8 @@ Power and ground follow the other connectors: 3.3 V on pin 16, ground on
 
 ## 9. Pitfalls
 
+These limits affect pin choice and wiring; some make a connection impossible.
+Action: check the schematic against the datasheet before soldering.
 - **J9 is an input.** An I2S DAC has inputs too; two inputs never talk.
 - **The schematic symbol is not the connector.** Pin numbers in the symbol are
   grouped by function. Verify against the physical layout and the datasheet.

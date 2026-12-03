@@ -57,6 +57,8 @@ From LuCI: *System → Commands* has two entries, `NAND: dry-run` and
 
 ## Limits
 
+These limits do not affect the normal installation; they explain why two
+loaders are needed and how to recover. Action is required only if boot fails.
 - **NAND bootloader environment.** The loader keeps its environment in the
   `uboot_env` partition as two 128-Kb copies with a copy number. The file
   `bootloader/uboot_env_nand.bin` is built from `bootloader/env_vars.txt`, and
