@@ -7,6 +7,17 @@
 разработки: что взято у автора, что изменено и что добавлено. Форк содержит
 только дельты и специфику под свои требования.
 
+**Содержание**
+
+- [Коротко](#коротко)
+- [1. Взято у автора без изменений](#1-взято-у-автора-без-изменений)
+- [2. Изменённые файлы автора](#2-изменённые-файлы-автора)
+- [3. Добавленный слой сборки OpenWrt](#3-добавленный-слой-сборки-openwrt)
+- [4. Добавленные пакеты](#4-добавленные-пакеты)
+- [5. Специфика под PCM5102 (вне этого репозитория)](#5-специфика-под-pcm5102-вне-этого-репозитория)
+- [6. Что не меняется](#6-что-не-меняется)
+- [7. Как посмотреть различия](#7-как-посмотреть-различия)
+
 ## Коротко
 
 Форк = **репозиторий автора + слой сборки OpenWrt 25.12 + специфика под
@@ -42,7 +53,7 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 
 | Патч | Что делает | Зачем |
 |---|---|---|
-| `0001_openwrt_backport_antminer_s9.patch` | бэкпорт поддержки платы из upstream: `board.d/02_network`, устройство в `image/Makefile`, два DTS-патча. Изменения `uboot-zynq` исключены — загрузчик поставляется готовым | в ветке 25.12 платы нет |
+| `0001_openwrt_backport_antminer_s9.patch` | бэкпорт поддержки платы из upstream: `board.d/02_network`, устройство в `image/Makefile`, два DTS-патча. Изменения `uboot-zynq` исключены — загрузчик поставляется готовым; что именно исключено, см. §3.1.1 | в ветке 25.12 платы нет |
 | `0200_zynq_sdcard_bitstream_and_uenv.patch` | в `Build/zynq-sdcard` файлы FAT берутся из нашей папки `antminer/`: `boot.bin`, `u-boot.img`, `uEnv.txt`, плюс `system.bit.gz` и `uboot_env.bin`; переменные образа объявлены в `DEVICE_VARS` | штатный образ не грузит битстрим и наш `uEnv.txt` |
 | `0300_zynq_antminer_s9_pl.patch` | узлы PL в DTS: `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `audio_clock`, `sound` | без узлов нет `/dev/radio0` и ALSA-карты |
 | `0310_zynq_antminer_s9_nand.patch` | таблица разделов NAND в DTS (`boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs`), раскладка автора | без меток `/proc/mtd` пуст и `nand_install` не находит разделы |
@@ -54,6 +65,28 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 | `0400_zynq_nand_feature.patch` | добавляет признак `nand` в `FEATURES` цели | открывает штатные `ubi-utils`/`nand-utils`, скрытые за `@NAND_SUPPORT` |
 | `0500_zynq_sound_config.patch` | включает в конфиге ядра `CONFIG_SOUND` и `CONFIG_SND*`: ALSA SoC, ADI AXI-I2S, simple-card, SPDIF | без `CONFIG_SOUND` kconfig отбрасывает все `SND*` без сообщения об ошибке — звука в образе нет |
 | `0600_zynq_nand_config.patch` | включает `CONFIG_MTD_RAW_NAND`, `CONFIG_MTD_NAND_PL35X`, `CONFIG_PL353_SMC`, `CONFIG_MTD_UBI`, `CONFIG_UBIFS_FS` | драйвер NAND скрыт за `MTD_RAW_NAND`; без UBI/UBIFS `nand_install` не смонтирует том |
+
+#### 3.1.1. Что исключено из `uboot-zynq`
+
+Upstream-коммит `e050bb7` добавляет в OpenWrt две вещи для этой платы:
+
+- `package/boot/uboot-zynq/Makefile` — цель `U-Boot/antminer-s9` с
+  `UBOOT_CONFIG := bitmain_antminer_s9`, чтобы собирать U-Boot из исходников;
+- `patches/120-antminer-s9-restore-sdboot-capability.patch` — переменные
+  окружения `scriptaddr`, `loadbootenv`, `importbootenv`, `preboot` и `sdboot`
+  в `include/configs/bitmain_antminer_s9.h`: импорт `uEnv.txt` с SD и загрузка
+  `fit.itb` командой `bootm`.
+
+В форке исключены оба: загрузчик приходит готовым (`bootloader/u-boot.img`,
+`bootloader/uboot.bin`) из релиза автора. Функционально загрузка с SD уже есть:
+U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-загрузчик
+2016.03 читает своё окружение из `uboot_env`.
+
+Что даёт сборка U-Boot из upstream, если её включить: воспроизводимость без
+готового бинарника, upstream-исправления и возможность задать окружение по
+умолчанию. Цена — своя сборка, конфиг `bitmain_antminer_s9` и отдельная
+проверка NAND: патч 120 добавляет только SD-загрузку, драйвер NAND и `bootcmd`
+нужно сохранить.
 
 ### 3.2 Конфигурация и файлы образа
 
