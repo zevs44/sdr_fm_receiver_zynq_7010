@@ -16,7 +16,7 @@
 | `0350_zynq_sd_card_detect.patch` | `cd-gpios` (MIO46) в узле `sdhci0`; `wp-gpios` не объявлен | наш патч: без `cd-gpios` карта не определяется; `wp-gpios` в QEMU читался как защита записи |
 | `0400_zynq_nand_feature.patch` | Признак `nand` в `FEATURES` цели | наш патч: открывает штатные `ubi-utils`/`nand-utils` |
 | `0500_zynq_sound_config.patch` | `CONFIG_SOUND` и `CONFIG_SND*`: ALSA SoC, ADI AXI-I2S, simple-card, SPDIF | наш патч: без `CONFIG_SOUND` kconfig отбрасывает `SND*` без сообщения |
-| `0600_zynq_nand_config.patch` | `CONFIG_MTD_RAW_NAND`, `CONFIG_MTD_NAND_PL35X`, `CONFIG_PL353_SMC`, `CONFIG_MTD_UBI`, `CONFIG_UBIFS_FS` | наш патч: драйвер NAND скрыт за `MTD_RAW_NAND`; без UBI/UBIFS `nand_install` не смонтирует том |
+| `0600_zynq_nand_config.patch` | `CONFIG_MTD_RAW_NAND`, `CONFIG_MTD_NAND_PL35X`, `CONFIG_PL353_SMC`, `CONFIG_MTD_UBI`, `CONFIG_UBIFS_FS`, `CONFIG_DEVMEM` | наш патч: драйвер NAND скрыт за `MTD_RAW_NAND`; без UBI/UBIFS `nand_install` не смонтирует том; `/dev/mem` нужен `fmtx` и `fm_radio` для регистров PL |
 
 ## Почему бэкпорт, а не сборка из master
 
