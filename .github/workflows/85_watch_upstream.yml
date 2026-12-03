@@ -1,4 +1,5 @@
 name: 85 watch upstream
+run-name: 85 watch upstream · every 6h
 
 # Раз в 6 часов проверяет, не вышел ли новый стабильный релиз OpenWrt.
 # Если вышел — обновляет .openwrt-version и запускает сборку.
