@@ -187,6 +187,19 @@ if [ -x /myscripts/run-diag-board.sh ]; then
 else
 	fail "script /myscripts/run-diag-board.sh is missing"
 fi
+# Оверлей на карте перекрывает /myscripts файлом прошлой установки.
+# На NAND /rom — пустой каталог, сравнение пропускается.
+if [ -f /rom/myscripts/run-diag-board.sh ]; then
+	here_sum=$(md5sum /myscripts/run-diag-board.sh 2>/dev/null | awk '{print $1}')
+	rom_sum=$(md5sum /rom/myscripts/run-diag-board.sh 2>/dev/null | awk '{print $1}')
+	if [ -n "$here_sum" ] && [ "$here_sum" = "$rom_sum" ]; then
+		pass "overlay: /myscripts/run-diag-board.sh matches /rom"
+	else
+		fail "overlay: /myscripts/run-diag-board.sh differs from /rom — boot the card and run firstboot -y"
+	fi
+else
+	skip "overlay: no /rom copy of the script (NAND boot or clean image)"
+fi
 
 # ── 3. Дерево устройства ─────────────────────────────────────────────────
 sec "3. device tree"
