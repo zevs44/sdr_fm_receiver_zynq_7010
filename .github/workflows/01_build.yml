@@ -512,9 +512,10 @@ jobs:
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/profiles.json
             ${{ env.OPENWRT_DIR }}/.config
           if-no-files-found: error
-          # Артефакт прогона-источника и последней успешной сборки — не меньше
-          # 90 дней (W-46, W-39); постоянная копия результата — ассет релиза.
-          retention-days: 90
+          # Промежуточная сборка — не больше 14 дней (W-46); постоянная копия
+          # результата — ассет релиза (W-22, W-39). Выпуск по тегу выполняется
+          # в это окно: автотег ставится сразу после успешной сборки.
+          retention-days: 14
           # .config — скрытый файл; без этого флага upload-artifact его пропускает
           include-hidden-files: true
 
