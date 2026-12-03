@@ -108,7 +108,7 @@ done
 # не стартует. Признак собранного драйвера — строка OnDie ECC (микросхема
 # Micron 2c:da). Обход только для восстановления: --force.
 spl_has_string() {
-	dd if="$MNT/boot.bin" bs=65536 2>/dev/null | tr -d '\000' | grep -q "$1"
+	dd if="$MNT/boot.bin" bs=65536 2>/dev/null | grep -q "$1"
 }
 if [ "$MODE" = full ] && [ "$FORCE" != 1 ]; then
 	spl_has_string "OnDie ECC" ||
