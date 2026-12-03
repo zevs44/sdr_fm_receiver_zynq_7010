@@ -130,31 +130,22 @@ the card is always writable. Below is what was done and why.
 ### Card detect
 
 The microSD slot tells the processor whether a card is inserted. The signal goes
-over MIO46 (`CD_SW`, card detect). The patch
-`target_patches/0350_zynq_sd_card_detect.patch` adds this line to the hardware
-description (device tree) as `cd-gpios`. Without it the kernel does not know about
-the slot switch.
-
-The signal is active low; the patch stores this as `0x1`. It does not need
-a separate measurement: the result confirms it. The kernel prints
-`sdhci-arasan e0100000.mmc: Got CD GPIO`, the card is registered at boot
-(`mmc0:0001 SD16G`) and appears in the log when inserted at runtime
+over MIO46 (`CD_SW`, card detect) and is declared in the hardware description.
+The kernel prints `sdhci-arasan e0100000.mmc: Got CD GPIO`, the card is registered
+at boot (`mmc0:0001 SD16G`) and appears in the log when inserted at runtime
 (`mmc0: new high speed SDHC card`). With the opposite level the board would not
 boot from this card: the root filesystem is on it.
 
-To roll back, use the previous release image and change `0x1` to `0x0` in the
-patch.
+If the card is not detected, install the previous release image. Engineering
+details are in `fork_changes.md`.
 
 ### Write protection
 
-The slot's write-protect switch is wired to MIO50 (`CD_WP`), but it is
-deliberately not added to the hardware description (`wp-gpios` is not declared).
-The reason: in the QEMU emulator this line read as "write protection on", and the
-system could not mount the root filesystem read-write. On the real board the card
-is writable: `/sys/block/mmcblk0/ro` reads 0. The MIO50 line is not used.
+The slot's write-protect switch is wired to MIO50 (`CD_WP`) but is not used:
+the card is always writable. On the real board `/sys/block/mmcblk0/ro` reads 0.
 
-If write protection is needed, add it by a separate patch; the `CD_WP` level then
-has to be measured. The recipe is in `target_patches/README.md`.
+If write protection is needed, it is added by a separate change to the hardware
+description; the procedure is in `fork_changes.md`.
 
 ## Notes and limits
 
