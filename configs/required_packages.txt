@@ -22,3 +22,4 @@ diffutils
 less
 ip-full
 ip-bridge
+openssh-sftp-server
