@@ -4,7 +4,7 @@
 (W-59); машинный блок артефактов подставляет конвейер по маркеру
 `<!-- release-artifacts -->`. Языки и происхождение — `release_notes.json`.
 
-## v1.0.1 — 2026-12-02
+## v1.0.1 — 2026-12-03
 
 ### OpenWrt для Antminer S9, v1.0.1 (Русский)
 
@@ -44,6 +44,9 @@
 
 - Карта microSD определяется при загрузке и при вставке или извлечении на ходу;
   диагностика больше не сообщает ложную ошибку определения карты.
+- Проверка звука в диагностике больше не сообщает `PASS`, если воспроизведение
+  не удалось: формат выбирается из поддерживаемых устройством, вердикт ставится
+  по результату `speaker-test`.
 
 ##### Удалено
 
@@ -77,13 +80,14 @@
 - Сборка и проверки образа в конвейере.
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
 - На реальной плате: загрузка с карты и из NAND, диагностика, установка в NAND,
-  кнопки, карта на ходу, температура.
+  кнопки и их события в UART, карта на ходу, температура.
 
 **Не проверено**
 
 - Собственный битстрим FPGA и звук на PCM5102: образ использует штатный битстрим
   автора.
-- Запись событий кнопок в UART на этом образе.
+- Воспроизведение звука на поддерживаемом формате: исправленная проверка
+  на плате ещё не прогонялась.
 
 #### Происхождение
 
@@ -142,6 +146,9 @@ part of the image. The image is built and checked automatically in GitHub Action
 
 - The microSD card is detected at boot and on insertion or removal at runtime;
   diagnostics no longer report a false card-detection error.
+- The diagnostics sound check no longer reports `PASS` when playback fails:
+  the format is chosen from the formats the device supports, and the verdict
+  comes from the `speaker-test` result.
 
 ##### Removed
 
@@ -175,13 +182,14 @@ JP3 in 0. NAND installation —
 - The image build and checks in the pipeline.
 - A QEMU boot with diagnostics: `RESULT: PASS`.
 - On the real board: boot from the card and from NAND, diagnostics, NAND
-  installation, buttons, card hot-plug and temperature.
+  installation, buttons and their UART events, card hot-plug and temperature.
 
 **Not checked**
 
 - The project's own FPGA bitstream and sound on the PCM5102: the image uses the
   author's stock bitstream.
-- Button events over the UART on this image.
+- Sound playback in a supported format: the fixed check has not run on the board
+  yet.
 
 #### Origin
 
