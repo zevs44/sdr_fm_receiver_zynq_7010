@@ -21,8 +21,6 @@ which skips the checks that need the FPGA and NAND.
 - [Logging of custom commands](#logging-of-custom-commands)
 - [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
 - [Transferring the log](#transferring-the-log)
-- [Role in the build](#role-in-the-build)
-- [Updating](#updating)
 - [Limits](#limits)
 
 ## Requirements
@@ -55,7 +53,7 @@ directory are left alone: the image adds only its `run-diag-board.sh`.
 | XADC | iio device named `xadc` | the internal ADC is enabled, die temperature is readable | `SKIP` |
 | Buttons | the hardware description has `gpio-keys`; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | checked |
 | LuCI commands | the wrapper is executable, every `luci.@command` entry starts with it, a self-test call reaches syslog | custom commands from the web interface are logged | yes (syslog part `SKIP`) |
-| Device tree | `mmc@e0100000` carries `cd-gpios` | the SD detect patch is applied | `SKIP` |
+| Device tree | `mmc@e0100000` carries `cd-gpios` | card detection is configured | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works | `SKIP` |
 | LEDs PL | `M17/M19/L19/F16` are driven by the bitstream | observed visually: stereo lock, station, RDS sync, audio heartbeat; commands give no verdict | `SKIP` |
 | Radio | `/dev/radio0` | the driver found the FPGA device | `SKIP` |
@@ -322,21 +320,11 @@ it stays lit while the processor has not reached the console.
   then `cp /tmp/run-diag-board.log /mnt/sd/` and `umount /mnt/sd`.
 - The UART log is the file the terminal writes; it holds the same output.
 
-## Role in the build
-
-Step `03 qemu smoke` boots the built image in QEMU and runs the same script with
-`--profile qemu`. The step fails when the log has no `RESULT: PASS`. A release
-therefore takes only an image whose diagnostics passed in full; there is no
-separate check set for the pipeline.
-
-## Updating
-
-A new check is added to `files/myscripts/run-diag-board.sh` and to the table in
-this document. Scripts in the directory use the `.sh` suffix and mode `777`.
-Checks that apply to the board only must report `SKIP` in the `qemu` profile;
-otherwise every build starts failing.
-
 ## Limits
+
+The check does not cover the FPGA, NAND or electrical levels: those parts are
+verified on the real board only, and no action is required. Below is what is not
+checked.
 
 - QEMU does not emulate the FPGA or NAND: radio, sound and NAND writing are
   verified on the board only.

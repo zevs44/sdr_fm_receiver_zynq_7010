@@ -115,10 +115,13 @@ The temperature in millidegrees is `(raw + offset) * scale`.
 
 ## Fans
 
+Fans are not controlled: the current bitstream does not drive them and there is
+no Linux interface either. Action is needed only to connect them. Below is what
+is wired and what that takes.
+
 Fan control lives in the FPGA: `FAN_PWM` on BANK35_L14P, `FAN_SPEED1..6` on
 BANK35_L15P, L15N, L16P, L16N, L17P and L17N (schematic, sheet 6). One PWM output
-is shared by all channels, each channel has its own tachometer input. The current
-bitstream does not drive them, and there is no Linux interface yet: adding fans
+is shared by all channels, each channel has its own tachometer input. Adding fans
 means adding a PWM module and counters to the design.
 
 ## SD card detect and write protection
@@ -148,6 +151,9 @@ If write protection is needed, it is added by a separate change to the hardware
 description; the procedure is in `fork_changes.md`.
 
 ## Notes and limits
+
+The limits are listed below; none of them affects the image, except the J2 and
+J4 headers — their signals have no output until the headers are soldered.
 
 - The board has no USB connector, although the device tree keeps `usb0` enabled
   from the upstream board support.
