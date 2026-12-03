@@ -375,13 +375,26 @@ else
 	fi
 	show "aplay -l" aplay -l
 	if [ "$SOUND" = "1" ]; then
-		emit "playback check: 1 kHz tone, 5 seconds; output J2 (PDM)"
+		emit "playback check: 1 kHz tone; output J2 (PDM)"
 		if command -v speaker-test >/dev/null 2>&1; then
-			show "speaker-test" speaker-test -D hw:0,0 -c 2 -t sine -l 1
-			if [ -r /proc/asound/cards ] && grep -q 'audio' /proc/asound/cards; then
-				pass "playback: stream opened"
+			# Ширина слота I2S — 24 бита: S16_LE устройство отвергает.
+			# Формат выбирается по первому принятому; вердикт — по коду возврата.
+			attempt=/tmp/run-diag-speaker.log
+			: > "$attempt"
+			fmt=""
+			for cand in S32_LE S24_LE S16_LE; do
+				if speaker-test -D hw:0,0 -c 2 -t sine -f 1000 -l 1 -F "$cand" >>"$attempt" 2>&1; then
+					fmt="$cand"
+					break
+				fi
+			done
+			emit "--- speaker-test (last attempt) ---"
+			emit "$(tail -n 6 "$attempt")"
+			rm -f "$attempt"
+			if [ -n "$fmt" ]; then
+				pass "playback: 1 kHz tone played ($fmt)"
 			else
-				fail "playback: card unavailable"
+				fail "playback: hw:0,0 rejected S32_LE, S24_LE and S16_LE"
 			fi
 		else
 			skip "playback: speaker-test is not installed (package alsa-utils-tests)"
