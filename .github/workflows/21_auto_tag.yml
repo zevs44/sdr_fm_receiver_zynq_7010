@@ -119,8 +119,7 @@ jobs:
           SHA: ${{ steps.run.outputs.sha }}
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          # Легковесная ссылка на коммит: аннотированный объект тега не нужен,
-          # а его создание отдельным вызовом API отклонялось с 403.
+          # Легковесная ссылка на коммит: отдельный объект тега не нужен.
           gh api "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null
           echo "created tag $VERSION on $SHA"
