@@ -21,6 +21,11 @@ on:
         description: "make parallelism (empty = min(nproc,4))"
         required: false
         default: ""
+      bootloader:
+        description: "Bootloader variant for the image"
+        type: choice
+        options: [author, mainline]
+        default: author
       # — шаг 04: релиз —
       tag:
         description: "Step 04: release tag (for example v1.1.0); empty = the tag from the push"
@@ -73,6 +78,9 @@ env:
   TARGET: zynq
   SUBTARGET: generic
   ARTIFACT_PREFIX: sdcard
+  # Вариант по умолчанию для push-сборок; ручной запуск переопределяет входом
+  # bootloader (Q63, 41 §7.3). После приёмки mainline меняется здесь.
+  DEFAULT_BOOTLOADER: author
   DEFAULT_JOBS: "4"
   ACTIONLINT_VERSION: "1.7.12"
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -218,6 +226,8 @@ jobs:
             "$OPENWRT_REPO" "$OPENWRT_DIR"
 
       - name: 2.9 Apply patches and configure
+        env:
+          BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/apply.sh "./$OPENWRT_DIR"
 
       # Патчи могли лечь частично: сверяем, что затронуты ожидаемые файлы.
@@ -508,7 +518,7 @@ jobs:
         if: success() && inputs.package == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.ARTIFACT_PREFIX }}-${{ steps.tag.outputs.value }}-${{ env.SHORT_SHA }}
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.tag.outputs.value }}-${{ env.SHORT_SHA }}
           path: |
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.img.gz
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.manifest
@@ -663,6 +673,7 @@ jobs:
           RUN_INPUT: ${{ inputs.release_run_id }}
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           CURRENT_RUN: ${{ github.run_id }}
+          VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
           run_id="$RUN_INPUT"
           if [ -z "$run_id" ]; then
@@ -675,7 +686,7 @@ jobs:
               fi
               names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" \
                 -q '.artifacts[].name' 2>/dev/null || true)"
-              if printf '%s\n' "$names" | grep -q '^sdcard-'; then
+              if printf '%s\n' "$names" | grep -q "^sdcard-$VARIANT-"; then
                 run_id="$id"
                 break
               fi

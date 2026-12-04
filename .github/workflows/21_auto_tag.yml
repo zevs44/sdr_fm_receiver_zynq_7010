@@ -79,7 +79,14 @@ jobs:
             fi
           fi
           names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" -q '.artifacts[].name' 2>/dev/null || true)"
-          if ! printf '%s\n' "$names" | grep -q '^sdcard-'; then
+          # Тег ставится только на сборку варианта по умолчанию (author).
+          # Ручная проверка mainline релизом не становится (Q63, Q67).
+          if ! printf '%s\n' "$names" | grep -q '^sdcard-author-'; then
+            if printf '%s\n' "$names" | grep -q '^sdcard-mainline-'; then
+              echo "skip: the run built a non-default bootloader variant"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "ERROR: run $run_id has no sdcard-* artifact" >&2
             exit 1
           fi
