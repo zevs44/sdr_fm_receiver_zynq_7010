@@ -18,6 +18,15 @@
 | `0500_zynq_sound_config.patch` | `CONFIG_SOUND` и `CONFIG_SND*`: ALSA SoC, ADI AXI-I2S, simple-card, SPDIF | наш патч: без `CONFIG_SOUND` kconfig отбрасывает `SND*` без сообщения |
 | `0600_zynq_nand_config.patch` | `CONFIG_MTD_RAW_NAND`, `CONFIG_MTD_NAND_PL35X`, `CONFIG_PL353_SMC`, `CONFIG_MTD_UBI`, `CONFIG_UBIFS_FS`, `CONFIG_DEVMEM` | наш патч: драйвер NAND скрыт за `MTD_RAW_NAND`; без UBI/UBIFS `nand_install` не смонтирует том; `/dev/mem` нужен `fmtx` и `fm_radio` для регистров PL |
 
+## Содержание
+
+- [Почему бэкпорт, а не сборка из master](#почему-бэкпорт-а-не-сборка-из-master)
+- [Что в бэкпорте есть и чего нет](#что-в-бэкпорте-есть-и-чего-нет)
+- [`0350_zynq_sd_card_detect.patch` — определение карты microSD](#0350_zynq_sd_card_detectpatch--определение-карты-microsd)
+- [Как добавить патч](#как-добавить-патч)
+- [Если патч перестал ложиться](#если-патч-перестал-ложиться)
+- [Граница проверки](#граница-проверки)
+
 ## Почему бэкпорт, а не сборка из master
 
 Поддержка платы появилась в OpenWrt уже после выхода ветки 25.12.
@@ -94,3 +103,10 @@ cd openwrt
 git apply --check -p1 ../target_patches/0001_openwrt_backport_antminer_s9.patch
 # посмотреть, какие строки не совпали, и пересобрать патч на новой базе
 ```
+
+## Граница проверки
+
+Проверено: патчи ложатся на закреплённую версию OpenWrt, аудит патчей и сборка.
+Не проверено: поведение на другой версии OpenWrt до прогона.
+Для результата это означает: применимость подтверждена для `.openwrt-version`,
+а не для будущего релиза.
