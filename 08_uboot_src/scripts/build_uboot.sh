@@ -6,8 +6,8 @@
 #   bash 08_uboot_src/scripts/build_uboot.sh
 #
 # Вход: config/uboot.env (закреплённый commit), config/nand_layout.env.
-# Выход: out/bootloader/{boot.bin,u-boot.img,uboot.bin,u-boot.commit,
-#        u-boot.version,sha256sums}; пару забирает workflow 68.
+# Выход: out/bootloader/{boot.bin,u-boot.img,uboot.bin,uboot.commit,
+#        uboot.version,sha256sums}; пару забирает workflow 68.
 #
 # Один SPL обслуживает SD и NAND (Q73): драйверы MMC/FAT и NAND собраны вместе.
 # Один U-Boot умеет обе цепочки: SD читает uEnv.txt, NAND — разделы fpga/kernel.
@@ -158,8 +158,8 @@ mkdir -p "$OUT"
 install -m 0644 "$BUILD/spl/boot.bin" "$OUT/boot.bin"
 install -m 0644 "$BUILD/u-boot.img" "$OUT/u-boot.img"
 install -m 0644 "$BUILD/u-boot.img" "$OUT/uboot.bin"
-printf '%s\n' "$UBOOT_COMMIT" >"$OUT/u-boot.commit"
-printf '%s\n' "$UBOOT_VERSION" >"$OUT/u-boot.version"
+printf '%s\n' "$UBOOT_COMMIT" >"$OUT/uboot.commit"
+printf '%s\n' "$UBOOT_VERSION" >"$OUT/uboot.version"
 wc -c <"$OUT/u-boot.img" | tr -d ' ' >"$OUT/SIZE.txt"
 (
   cd "$OUT"

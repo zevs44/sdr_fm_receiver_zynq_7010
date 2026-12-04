@@ -73,8 +73,8 @@ jobs:
           path: |
             08_uboot_src/out/bootloader/boot.bin
             08_uboot_src/out/bootloader/u-boot.img
-            08_uboot_src/out/bootloader/u-boot.commit
-            08_uboot_src/out/bootloader/u-boot.version
+            08_uboot_src/out/bootloader/uboot.commit
+            08_uboot_src/out/bootloader/uboot.version
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
@@ -88,8 +88,8 @@ jobs:
           path: |
             08_uboot_src/out/bootloader/boot.bin
             08_uboot_src/out/bootloader/uboot.bin
-            08_uboot_src/out/bootloader/u-boot.commit
-            08_uboot_src/out/bootloader/u-boot.version
+            08_uboot_src/out/bootloader/uboot.commit
+            08_uboot_src/out/bootloader/uboot.version
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OVERWRITE: ${{ inputs.overwrite }}
         run: |
-          version="$(tr -d '[:space:]' < 08_uboot_src/out/bootloader/u-boot.version)"
+          version="$(tr -d '[:space:]' < 08_uboot_src/out/bootloader/uboot.version)"
           tag="uboot-v$version"
           exists="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
           if [ -n "$exists" ] && [ "$OVERWRITE" != "true" ]; then
@@ -115,8 +115,8 @@ jobs:
               08_uboot_src/out/bootloader/uboot.bin \
               08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt \
-              08_uboot_src/out/bootloader/u-boot.commit \
-              08_uboot_src/out/bootloader/u-boot.version \
+              08_uboot_src/out/bootloader/uboot.commit \
+              08_uboot_src/out/bootloader/uboot.version \
               --clobber --repo "$GITHUB_REPOSITORY"
             exit 0
           fi
@@ -124,7 +124,7 @@ jobs:
           {
             echo "U-Boot $version для Antminer S9 (linear mainline pair)."
             echo
-            echo "- commit: $(cat 08_uboot_src/out/bootloader/u-boot.commit)"
+            echo "- commit: $(cat 08_uboot_src/out/bootloader/uboot.commit)"
             echo "- SPL boot.bin: один на SD и NAND"
             echo "- проверено: сборка и статические контракты; QEMU загрузчик не проверяет"
             echo "- приёмка на плате обязательна: SD и NAND (01_docs/41 §7.5)"
@@ -135,6 +135,6 @@ jobs:
             08_uboot_src/out/bootloader/uboot.bin \
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt \
-            08_uboot_src/out/bootloader/u-boot.commit \
-            08_uboot_src/out/bootloader/u-boot.version \
+            08_uboot_src/out/bootloader/uboot.commit \
+            08_uboot_src/out/bootloader/uboot.version \
             --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
