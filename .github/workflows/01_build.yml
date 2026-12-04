@@ -96,7 +96,7 @@ env:
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v3.35.0
+  STANDARDS_REF: v3.38.0
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -111,7 +111,11 @@ jobs:
       - name: 1.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 1.2 shellcheck
+      - name: 1.2 Resolve commit
+        id: head
+        run: echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: 1.3 shellcheck
         run: |
           set -euo pipefail
           url="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
@@ -132,16 +136,16 @@ jobs:
             08_uboot_src/scripts/*.sh \
             2>&1 | tee "${RUNNER_TEMP}/shellcheck.txt"
 
-      - name: 1.3 Upload shellcheck report
+      - name: 1.4 Upload shellcheck report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shellcheck-report
+          name: shellcheck-report-${{ steps.head.outputs.head_sha }}
           path: ${{ runner.temp }}/shellcheck.txt
           if-no-files-found: warn
           retention-days: 30
 
-      - name: 1.4 actionlint
+      - name: 1.5 actionlint
         run: |
           url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           curl -fsSL -o /tmp/actionlint.tgz "$url"
@@ -150,10 +154,10 @@ jobs:
           /tmp/actionlint -color
 
       # Канон читается в CI токеном STANDARDS_TOKEN: репозиторий правил
-      # приватный. Проверяются тексты, имена, ссылки и сообщения скриптов;
-      # check_docs и check_workflows ждут исправления ошибок Канона
-      # (#113/#114/#115/#116) и вернутся в шаг после них.
-      - name: 1.5 Canon checks
+      # приватный. Проверяются тексты, имена, ссылки, сообщения скриптов
+      # и документация; check_workflows ждёт исправления ошибки Канона #123
+      # (имя задачи читается как имя артефакта, W-79) и вернётся в шаг после неё.
+      - name: 1.6 Canon checks
         env:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
         run: |
@@ -162,6 +166,7 @@ jobs:
           node .standards/scripts/check_names.js .
           node .standards/scripts/check_refs.js .
           node .standards/scripts/check_scripts.js .
+          node .standards/scripts/check_docs.js .
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
@@ -189,6 +194,9 @@ jobs:
             exit 1
           fi
           echo "value=$tag" >> "$GITHUB_OUTPUT"
+          # Сокращённый коммит прогона: его несут имена диагностических
+          # артефактов (W-79).
+          echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "OpenWrt: $tag"
 
       - name: 2.3 Resolve build parallelism
@@ -588,7 +596,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: build-logs-${{ github.run_id }}
+          name: build-logs-${{ github.run_id }}-${{ steps.tag.outputs.head_sha }}
           path: |
             build.log
             retry.log
@@ -617,7 +625,11 @@ jobs:
       - name: 3.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 3.2 Install QEMU and image tools
+      - name: 3.2 Resolve commit
+        id: head
+        run: echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: 3.3 Install QEMU and image tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -628,7 +640,7 @@ jobs:
             exit 1
           fi
 
-      - name: 3.3 Download image artifact
+      - name: 3.4 Download image artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -637,7 +649,7 @@ jobs:
             --pattern 'sdcard-*' --dir artifacts
           find artifacts -type f -name '*.img.gz' -exec ls -l {} \;
 
-      - name: 3.4 Boot in QEMU
+      - name: 3.5 Boot in QEMU
         env:
           QEMU_LOG: serial.log
         run: |
@@ -648,11 +660,11 @@ jobs:
           fi
           bash scripts/qemu_smoke.sh "$img" 300
 
-      - name: 3.5 Upload serial log
+      - name: 3.6 Upload serial log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qemu-serial-${{ github.run_id }}
+          name: qemu-serial-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
           # Диагностический отчёт — 30 дней (W-46).

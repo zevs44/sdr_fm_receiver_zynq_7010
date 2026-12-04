@@ -48,13 +48,17 @@ jobs:
       - name: 1.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 1.2 Install QEMU and image tools
+      - name: 1.2 Resolve commit
+        id: head
+        run: echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: 1.3 Install QEMU and image tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             qemu-system-arm u-boot-tools mtools fdisk device-tree-compiler
 
-      - name: 1.3 Download image artifact
+      - name: 1.4 Download image artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,7 +67,7 @@ jobs:
             --pattern 'sdcard-*' --dir artifacts
           find artifacts -type f -name '*.img.gz' -exec ls -l {} \;
 
-      - name: 1.4 Boot in QEMU
+      - name: 1.5 Boot in QEMU
         env:
           QEMU_LOG: serial.log
           DIAG_FROM_TREE: ${{ inputs.diag_from_tree }}
@@ -87,11 +91,11 @@ jobs:
             bash scripts/qemu_smoke.sh "$img" "$TIMEOUT"
           fi
 
-      - name: 1.5 Upload serial log
+      - name: 1.6 Upload serial log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: manual-qemu-serial-${{ github.run_id }}
+          name: manual-qemu-serial-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
           # Диагностический отчёт — 30 дней (W-46).

@@ -92,6 +92,8 @@ jobs:
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Сокращённый коммит сборки: его несёт имя журнала (W-79).
+          echo "head_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: 21.2 Checkout the built commit
         if: steps.run.outputs.skip != 'true'
@@ -145,7 +147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: auto-tag-log-${{ github.run_id }}
+          name: auto-tag-log-${{ github.run_id }}-${{ steps.run.outputs.head_sha }}
           path: ${{ env.AUTO_TAG_LOG }}
           if-no-files-found: ignore
           # Диагностический отчёт — 30 дней (W-46).
