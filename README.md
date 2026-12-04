@@ -28,6 +28,7 @@ full RDS protocol stack are all dedicated hardware.
 - [Software / Linux integration](#software--linux-integration)
 - [Software pipeline (mpx_stream, csdr/csdr2, redsea)](#software-pipeline-mpx_stream-csdrcsdr2-redsea)
 - [Getting started](#getting-started)
+- [License](#license)
 
 ## Features
 

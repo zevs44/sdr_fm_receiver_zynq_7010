@@ -3,6 +3,15 @@
 OpenWRT LuCI plugin for managing **myMPD** and **MPD** (Music Player Daemon).
 Requires OpenWRT **23.05** or later.
 
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Building from source](#building-from-source)
+- [Configuration](#configuration)
+- [File layout (installed)](#file-layout-installed)
+- [License](#license)
+
 ---
 
 ## Features
