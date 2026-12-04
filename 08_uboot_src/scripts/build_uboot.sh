@@ -50,7 +50,7 @@ python3 - "$SRC/include/configs/bitmain_antminer_s9.h" \
 from pathlib import Path
 import sys
 p = Path(sys.argv[1]); t = p.read_text()
-page, oob, erase, total_mib, primary, redund, slot = map(int, sys.argv[2:])
+page, oob, erase, total_mib, primary, redund, slot = map(lambda v: int(v, 0), sys.argv[2:])
 total = total_mib * 1024 * 1024
 if erase % page:
     raise SystemExit('NAND erase geometry is not page aligned')
