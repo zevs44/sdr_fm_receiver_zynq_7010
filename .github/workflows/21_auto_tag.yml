@@ -119,10 +119,10 @@ jobs:
           SHA: ${{ steps.run.outputs.sha }}
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
-            -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit -q .sha)"
+          # Легковесная ссылка на коммит: аннотированный объект тега не нужен,
+          # а его создание отдельным вызовом API отклонялось с 403.
           gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$VERSION" -f sha="$tag_sha" >/dev/null
+            -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null
           echo "created tag $VERSION on $SHA"
 
       - name: 21.5 Start the release run
