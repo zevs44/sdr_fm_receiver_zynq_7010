@@ -142,7 +142,7 @@ jobs:
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
-    name: 02 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
+    name: 02 build
     needs: lint
     # Сборка — только для веток. Прогон по тегу приходит ради шага 04,
     # а ручной запуск с входом релиза (tag/release_run_id) — тоже без сборки.
@@ -225,7 +225,7 @@ jobs:
           git clone --depth 1 -b "${{ steps.tag.outputs.value }}" \
             "$OPENWRT_REPO" "$OPENWRT_DIR"
 
-      - name: 2.9 Apply patches and configure
+      - name: 2.9 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/apply.sh "./$OPENWRT_DIR"

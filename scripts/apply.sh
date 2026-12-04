@@ -74,6 +74,7 @@ BOOTLOADER="${BOOTLOADER:-author}"
 BL_DIR="$HERE/bootloader/$BOOTLOADER"
 if [ ! -f "$BL_DIR/variant.env" ]; then
   echo "ERROR: unknown bootloader variant '$BOOTLOADER' (no $BL_DIR/variant.env)" >&2
+  # shellcheck disable=SC2012,SC2035  # короткий список каталогов для человека
   echo "   Available: $(cd "$HERE/bootloader" && ls -d */ 2>/dev/null | tr -d '/')" >&2
   exit 1
 fi

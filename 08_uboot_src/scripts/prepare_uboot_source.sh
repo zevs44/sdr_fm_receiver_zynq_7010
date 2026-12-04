@@ -2,6 +2,7 @@
 # Materialize the exact pinned U-Boot source tree shared by SD and NAND builds.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null
 . "$ROOT/config/uboot.env"
 SRC=${UBOOT_SRC:-$ROOT/out/u-boot-src}
 

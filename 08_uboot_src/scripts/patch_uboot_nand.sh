@@ -113,6 +113,7 @@ PY
 
 grep -Fq 'AtlANTian: keep NAND probing read-only' "$FILE"
 grep -Fq 'AtlANTian: preserve factory OOB bad-block markers' "$FILE"
+# shellcheck disable=SC2251  # проверка ниже завершает скрипт по контракту
 ! grep -Fq 'nand_chip->bbt_options = NAND_BBT_USE_FLASH;' "$FILE"
 grep -Fq 'select SPL_NAND_INIT' "$KCONFIG"
 grep -Fq 'select SPL_MTD' "$KCONFIG"
