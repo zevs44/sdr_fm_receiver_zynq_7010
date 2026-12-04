@@ -78,9 +78,9 @@ env:
   TARGET: zynq
   SUBTARGET: generic
   ARTIFACT_PREFIX: sdcard
-  # Вариант по умолчанию для push-сборок; ручной запуск переопределяет входом
-  # bootloader (Q63, 41 §7.3). После приёмки mainline меняется здесь.
-  DEFAULT_BOOTLOADER: author
+  # Вариант по умолчанию для push-сборок: репозиторная переменная
+  # DEFAULT_BOOTLOADER (Q91–Q92); если не задана — author.
+  DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'author' }}
   DEFAULT_JOBS: "4"
   ACTIONLINT_VERSION: "1.7.12"
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -142,7 +142,7 @@ jobs:
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
-    name: 02 build
+    name: 02 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
     needs: lint
     # Сборка — только для веток. Прогон по тегу приходит ради шага 04,
     # а ручной запуск с входом релиза (tag/release_run_id) — тоже без сборки.
@@ -437,13 +437,14 @@ jobs:
         run: |
           set -euo pipefail
           short="${GITHUB_SHA::7}"
+          variant="${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}"
           echo "SHORT_SHA=$short" >> "$GITHUB_ENV"
           tagged=0
           for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
             [ -f "$f" ] || continue
-            mv "$f" "${f%.img.gz}-${short}.img.gz"
+            mv "$f" "${f%.img.gz}-${variant}-${short}.img.gz"
             tagged=1
-            echo "tagged $(basename "${f%.img.gz}-${short}.img.gz")"
+            echo "tagged $(basename "${f%.img.gz}-${variant}-${short}.img.gz")"
           done
           if [ "$tagged" = "0" ]; then
             echo "ERROR: no *.img.gz to tag" >&2
@@ -453,6 +454,8 @@ jobs:
       # Проверка не только «файл существует», но и «образ работоспособен».
       - name: 2.16 Verify image
         if: success() && inputs.package == ''
+        env:
+          BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
       - name: 2.17 Collect build info
@@ -461,18 +464,29 @@ jobs:
           # без этого `ccache -s` читает ~/.ccache и всегда показывает ноль
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
+          variant="${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}"
+          if [ -f "bootloader/$variant/variant.env" ]; then
+            # shellcheck source=/dev/null
+            . "bootloader/$variant/variant.env"
+          fi
           {
             echo "commit          : $(git rev-parse HEAD)"
             echo "openwrt_tag     : ${{ steps.tag.outputs.value }}"
             echo "target          : $TARGET/$SUBTARGET"
             echo "jobs            : ${{ steps.jobs.outputs.value }}"
             echo "date_utc        : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "bootloader      : $variant"
+            echo "bootloader_src  : ${SOURCE:-unknown}"
             echo
             echo "config_sha256   : $(sha256sum "$OPENWRT_DIR/.config" 2>/dev/null | cut -d' ' -f1)"
             for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
               [ -f "$f" ] || continue
               echo "image           : $(basename "$f") $(wc -c < "$f") bytes"
               echo "image_sha256    : $(sha256sum "$f" | cut -d' ' -f1)"
+            done
+            for f in boot.bin u-boot.img uboot.bin; do
+              [ -f "bootloader/$variant/$f" ] || continue
+              echo "bootloader_sha  : $f $(sha256sum "bootloader/$variant/$f" | cut -d' ' -f1)"
             done
             echo
             echo "--- ccache ---"
@@ -484,6 +498,18 @@ jobs:
             free -m || true
           } > "$GITHUB_WORKSPACE/build-info.txt"
           cat "$GITHUB_WORKSPACE/build-info.txt"
+          {
+            echo "### Bootloader"
+            echo
+            echo "| Parameter | Value |"
+            echo "|---|---|"
+            echo "| variant | \`$variant\` |"
+            echo "| source | ${SOURCE:-unknown} |"
+            for f in boot.bin u-boot.img uboot.bin; do
+              [ -f "bootloader/$variant/$f" ] || continue
+              echo "| sha256 $f | \`$(sha256sum "bootloader/$variant/$f" | cut -d' ' -f1)\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # actions/cache сохраняет кэш только при успешном прогоне (post-if: success()),
       # а мы отлаживаем именно падения: без этого шага каждая повторная сборка
@@ -739,6 +765,7 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
+          VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
           if [ ! -f CHANGELOG.md ]; then
             echo "ERROR: CHANGELOG.md is missing; the release notes come from it (W-59)." >&2
@@ -779,6 +806,24 @@ jobs:
             echo "|---|---|---|"
             echo "| \`$name\` | $size bytes | \`$sha\` |"
           } > artifacts-en.md
+          if [ -f "bootloader/$VARIANT/variant.env" ]; then
+            # shellcheck source=/dev/null
+            . "bootloader/$VARIANT/variant.env"
+          fi
+          {
+            echo
+            echo "#### Загрузчик"
+            echo
+            echo "- вариант: \`$VARIANT\`"
+            echo "- источник: ${SOURCE:-unknown}"
+          } >> artifacts-ru.md
+          {
+            echo
+            echo "#### Bootloader"
+            echo
+            echo "- variant: \`$VARIANT\`"
+            echo "- source: ${SOURCE_EN:-unknown}"
+          } >> artifacts-en.md
           # Порядок блоков задаёт release_notes.json: первый маркер — русский,
           # второй — английский (W-57).
           awk -v ru=artifacts-ru.md -v en=artifacts-en.md '

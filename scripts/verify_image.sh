@@ -22,6 +22,7 @@
 #
 # Переменные окружения:
 #   ALLOW_MISSING_BITSTREAM=1 — не считать отсутствие битстрима провалом.
+#   BOOTLOADER=author|mainline — вариант, чьи файлы сверяются с FAT (по умолчанию author).
 #
 # Код возврата: 0 — все проверки PASS (или SKIP), 1 — есть FAIL.
 #
@@ -168,6 +169,24 @@ if [ -n "$fat_off" ]; then
     fi
   done
   echo "   FAT listing: $(mdir -b -i "$FAT" :: 2>/dev/null | tr '\n' ' ')"
+
+  # Сверка с выбранным вариантом: образ должен содержать файлы варианта
+  # байт-в-байт, иначе сборка молча подставила другую пару (W-15, W-17).
+  variant="${BOOTLOADER:-author}"
+  variant_dir="$HERE/bootloader/$variant"
+  if [ -f "$variant_dir/variant.env" ]; then
+    for f in boot.bin u-boot.img uboot.bin; do
+      [ -f "$variant_dir/$f" ] || continue
+      mtype -i "$FAT" "::$f" > "$TMP/$f" 2>/dev/null || continue
+      if cmp -s "$TMP/$f" "$variant_dir/$f"; then
+        ok "bootloader ($variant): $f matches the selected variant"
+      else
+        bad "bootloader ($variant): $f differs from bootloader/$variant/$f"
+      fi
+    done
+  else
+    skipped "bootloader variant '$variant' has no variant.env"
+  fi
 
   # uEnv.txt: команда загрузки битстрима и ядра
   if mtype -i "$FAT" ::uEnv.txt > "$TMP/uEnv.txt" 2>/dev/null; then
