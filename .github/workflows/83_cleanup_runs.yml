@@ -1,5 +1,5 @@
 name: 83 cleanup runs
-run-name: 83 cleanup runs · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '30' }}/${{ inputs.noise_days || '7' }}
+run-name: 83 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '30' }}/${{ inputs.noise_days || '7' }}
 
 # Reusable чистка прогонов (W-37–W-40, W-46–W-50). Проект вызывает файл по тегу
 # Канона из своего 83_cleanup_runs.yml или держит копию: контракт проверяется
