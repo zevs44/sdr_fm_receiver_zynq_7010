@@ -37,6 +37,8 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Сборка нового тега занимает около 1 ч 40 мин; столько же ждёт watcher.
+    timeout-minutes: 180
     steps:
       - name: 1.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,25 +101,45 @@ jobs:
           fi
           echo "the patch layer applies to $TAG"
 
-      - name: 1.5 Update pinned version
-        if: steps.cmp.outputs.changed == 'true'
-        run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          echo "${{ steps.latest.outputs.tag }}" > "$VERSION_FILE"
-          git config user.name  "zevs44"
-          git config user.email "54039751+zevs44@users.noreply.github.com"
-          git add "$VERSION_FILE"
-          git commit -m "chore: update OpenWrt to ${{ steps.latest.outputs.tag }}"
-          git push
-
-      - name: 1.6 Trigger build
+      - name: 1.5 Trigger build
+        id: build
         if: steps.cmp.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           exec > >(tee -a "$WATCH_LOG") 2>&1
           gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="${{ steps.latest.outputs.tag }}"
-          echo "build started"
+          run_id=""
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12
+          do
+            run_id="$(gh run list --workflow "$BUILD_WORKFLOW" --event workflow_dispatch \
+              --branch main --limit 1 --json databaseId -q '.[0].databaseId // empty')"
+            [ -n "$run_id" ] && break
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "ERROR: the dispatched build did not appear" >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "build started: $run_id"
+
+      - name: 1.6 Wait for the build and pin the version
+        if: steps.cmp.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
+          gh run watch "${{ steps.build.outputs.run_id }}" \
+            --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
+          # Версия закрепляется только после успешной сборки (W-15): иначе
+          # сломанная версия остаётся в main и ломает следующие сборки.
+          echo "${{ steps.latest.outputs.tag }}" > "$VERSION_FILE"
+          git config user.name  "zevs44"
+          git config user.email "54039751+zevs44@users.noreply.github.com"
+          git add "$VERSION_FILE"
+          git commit -m "chore: update OpenWrt to ${{ steps.latest.outputs.tag }}"
+          git push
 
       - name: 9.1 report failure
         if: failure()

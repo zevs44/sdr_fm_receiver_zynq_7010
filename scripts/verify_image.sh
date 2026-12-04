@@ -104,8 +104,7 @@ echo "   image size: $(wc -c < "$IMG") bytes"
 echo "   image sha256: $(sha256sum "$IMG" | cut -d' ' -f1)"
 
 # ── разделы ──────────────────────────────────────────────────────────────
-mapfile -t PARTS < <(sfdisk -d "$IMG" 2>/dev/null \
-  | sed -n 's/.*start= *\([0-9]*\), *size= *\([0-9]*\), *type= *\([0-9a-fA-F]*\).*/\1 \2 \3/p')
+mapfile -t PARTS < <(bash "$HERE/scripts/partitions.sh" list "$IMG")
 
 if [ "${#PARTS[@]}" -eq 2 ]; then
   ok "exactly two partitions"
@@ -245,7 +244,14 @@ if [ -n "$fat_off" ]; then
 
     # узлы PL в DTB: без них драйвер радио и ALSA-карта не появятся
     if command -v dumpimage >/dev/null 2>&1 && command -v dtc >/dev/null 2>&1; then
-      if dumpimage -T flat_dt -p 1 -o "$TMP/board.dtb" "$TMP/fit.itb" >/dev/null 2>&1 &&
+      # Индекс DTB берём по типу, а не по номеру: порядок образов в FIT
+      # может измениться (Q70).
+      didx="$(dumpimage -l "$TMP/fit.itb" 2>/dev/null | awk '
+        /^ *Image [0-9]+/ { idx=$2; sub(/[^0-9].*/, "", idx); type=""; next }
+        /Type:/ { t=$0; sub(/.*Type: */, "", t); if (t == "Flat Device Tree") { print idx; exit } }
+      ')"
+      [ -n "$didx" ] || didx=1
+      if dumpimage -T flat_dt -p "$didx" -o "$TMP/board.dtb" "$TMP/fit.itb" >/dev/null 2>&1 &&
          dtc -I dtb -O dts "$TMP/board.dtb" > "$TMP/board.dts" 2>/dev/null; then
         for node in "fm-radio@43c60000" "axi_i2s_adi@43c00000" "audio_clock" "sound"; do
           if grep -q "$node" "$TMP/board.dts"; then

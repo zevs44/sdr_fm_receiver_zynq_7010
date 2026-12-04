@@ -456,7 +456,9 @@ jobs:
         if: success() && inputs.package == ''
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
-        run: bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
+        run: |
+          bash scripts/check_kernel_config.sh "./$OPENWRT_DIR"
+          bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
       - name: 2.17 Collect build info
         if: always()

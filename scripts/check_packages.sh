@@ -11,8 +11,12 @@
 # check_config.sh видит только итоговый .config и сообщает «символ отсутствует».
 # Этот шаг называет причину прямо: пакета нет в индексе фидов, опечатка или
 # пакет переименован. Индекс — openwrt/tmp/.packageinfo, его создаёт prepare.
+# Если индекса нет, проверка пропускается (C-42): наличие пакетов в образе
+# подтверждает манифест после сборки (verify_image.sh), и жёсткая зависимость
+# от временного каталога не нужна.
 #
-# Код возврата: 0 — все пакеты найдены, 1 — есть отсутствующие.
+# Код возврата: 0 — все пакеты найдены или проверка пропущена, 1 — есть
+# отсутствующие.
 # Сообщения консоли — на английском: журнал шага читают в конвейере.
 
 set -euo pipefail
@@ -23,8 +27,8 @@ LIST="${2:-$HERE/configs/required_packages.txt}"
 INFO="$OWRT/tmp/.packageinfo"
 
 if [ ! -f "$INFO" ]; then
-  echo "ERROR: $INFO is missing — run scripts/apply.sh first (make defconfig creates it)" >&2
-  exit 1
+  echo "SKIP: $INFO is missing; package presence is checked in the image manifest after the build (verify_image.sh)."
+  exit 0
 fi
 if [ ! -f "$LIST" ]; then
   echo "ERROR: package list $LIST is missing" >&2

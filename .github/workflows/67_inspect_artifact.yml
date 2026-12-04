@@ -46,9 +46,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends squashfs-tools fdisk
           img="$(find art -name '*.img.gz' | head -1)"
           gzip -dc "$img" > disk.img
-          off="$(sfdisk -d disk.img | sed -n 's/.*start= *\([0-9]*\).*type= *83.*/\1/p' | head -1)"
-          echo "rootfs offset sectors: $off"
-          unsquashfs -ll -o $((off * 512)) disk.img > listing.txt 2>/dev/null
+          off="$(bash scripts/partitions.sh root-offset disk.img)"
+          echo "rootfs offset bytes: $off"
+          unsquashfs -ll -o "$off" disk.img > listing.txt 2>/dev/null
           echo "== myscripts lines =="
           grep -E 'myscripts|run-diag' listing.txt || echo "no lines"
           echo "== listing head =="

@@ -61,17 +61,9 @@ echo "   size for QEMU: $size bytes"
 echo "== locating the FAT partition =="
 # Номер корневого раздела не зашит: он берётся из разметки образа, чтобы
 # проверка пережила смену раскладки (root= в командной строке ядра).
-fat_off=""
-root_part=""
-part_no=0
-while read -r start type; do
-  part_no=$((part_no + 1))
-  case "$type" in
-    b|c|e|0b|0c|0e|ef) fat_off=$((start * 512)) ;;
-    83) root_part="$part_no" ;;
-  esac
-done < <(sfdisk -d "$WORK/disk.img" 2>/dev/null \
-         | sed -n 's/.*start= *\([0-9]*\), *size= *[0-9]*, *type= *\([0-9a-fA-F]*\).*/\1 \2/p')
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fat_off="$(bash "$HERE/scripts/partitions.sh" fat-offset "$WORK/disk.img")"
+root_part="$(bash "$HERE/scripts/partitions.sh" root-index "$WORK/disk.img")"
 if [ -z "$fat_off" ]; then
   echo "ERROR: FAT partition not found" >&2
   exit 1
