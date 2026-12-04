@@ -26,7 +26,9 @@ usage() {
 
 CMD="${1:-}"
 IMG="${2:-}"
-[ -n "$CMD" ] && [ -n "$IMG" ] || usage
+if [ -z "$CMD" ] || [ -z "$IMG" ]; then
+  usage
+fi
 [ -f "$IMG" ] || { echo "ERROR: image not found: $IMG" >&2; exit 2; }
 
 parts() {
