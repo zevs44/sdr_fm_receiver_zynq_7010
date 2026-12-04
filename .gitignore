@@ -4,6 +4,7 @@
 # рабочие каталоги
 /.work/
 /artifacts/
+/08_uboot_src/out/
 
 # результаты сборки
 *.img

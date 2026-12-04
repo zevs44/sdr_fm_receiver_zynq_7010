@@ -1,0 +1,140 @@
+name: 68 uboot build
+run-name: 68 uboot build · U-Boot ${{ inputs.version || 'pinned' }}
+
+# Собирает пару mainline U-Boot из 08_uboot_src по закреплённому commit:
+# SPL boot.bin, u-boot.img для SD и uboot.bin для NAND (W-51, роль 68).
+# QEMU загрузчик не проверяет: qemu_smoke.sh грузит ядро напрямую. Приёмка —
+# только на плате: SD-карта и запасная карта с парой author (W-16, 41 §7.5).
+# Пара коммитится в bootloader/mainline/ после приёмки; релиз uboot-v… —
+# постоянная копия (M1, Q66).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "U-Boot version override (empty = pinned in config/uboot.env)"
+        required: false
+        default: ""
+      commit:
+        description: "U-Boot commit override, 40 hex characters (empty = pinned)"
+        required: false
+        default: ""
+      release:
+        description: "true = publish the uboot-v<version> release after board acceptance"
+        type: boolean
+        default: false
+      overwrite:
+        description: "true = replace an existing uboot-v<version> release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # релиз uboot-v…
+
+concurrency:
+  group: uboot-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 68.1 build pair
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UBOOT_VERSION_OVERRIDE: ${{ inputs.version }}
+      UBOOT_COMMIT_OVERRIDE: ${{ inputs.commit }}
+
+    steps:
+      - name: 1.1 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 1.2 Resolve the pin
+        id: pin
+        run: |
+          . 08_uboot_src/config/uboot.env
+          version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
+          commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'short=%s\n' "${commit:0:7}" >> "$GITHUB_OUTPUT"
+          printf 'U-Boot %s (%s)\n' "$version" "$commit"
+
+      - name: 1.3 Install the cross toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabihf bison flex libssl-dev bc python3
+
+      - name: 1.4 Build the pair
+        run: bash 08_uboot_src/scripts/build_uboot.sh
+
+      - name: 1.5 Upload the SD pair
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.short }}-sd
+          path: |
+            08_uboot_src/out/bootloader/boot.bin
+            08_uboot_src/out/bootloader/u-boot.img
+            08_uboot_src/out/bootloader/u-boot.commit
+            08_uboot_src/out/bootloader/u-boot.version
+            08_uboot_src/out/bootloader/sha256sums
+            08_uboot_src/out/bootloader/SIZE.txt
+          if-no-files-found: error
+          # Артефакт пары — источник приёмки и постоянной копии (W-46, Q66).
+          retention-days: 90
+
+      - name: 1.6 Upload the NAND pair
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.short }}-nand
+          path: |
+            08_uboot_src/out/bootloader/boot.bin
+            08_uboot_src/out/bootloader/uboot.bin
+            08_uboot_src/out/bootloader/u-boot.commit
+            08_uboot_src/out/bootloader/u-boot.version
+            08_uboot_src/out/bootloader/sha256sums
+            08_uboot_src/out/bootloader/SIZE.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: 2.1 Publish the release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          version="$(tr -d '[:space:]' < 08_uboot_src/out/bootloader/u-boot.version)"
+          tag="uboot-v$version"
+          exists="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
+          if [ -n "$exists" ] && [ "$OVERWRITE" != "true" ]; then
+            echo "ERROR: release $tag already exists (pass overwrite=true)" >&2
+            exit 1
+          fi
+          if [ -n "$exists" ]; then
+            gh release upload "$tag" \
+              08_uboot_src/out/bootloader/boot.bin \
+              08_uboot_src/out/bootloader/u-boot.img \
+              08_uboot_src/out/bootloader/uboot.bin \
+              08_uboot_src/out/bootloader/sha256sums
+            08_uboot_src/out/bootloader/SIZE.txt \
+              08_uboot_src/out/bootloader/u-boot.commit \
+              08_uboot_src/out/bootloader/u-boot.version \
+              --clobber --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/uboot-notes.md"
+          {
+            echo "U-Boot $version для Antminer S9 (linear mainline pair)."
+            echo
+            echo "- commit: $(cat 08_uboot_src/out/bootloader/u-boot.commit)"
+            echo "- SPL boot.bin: один на SD и NAND"
+            echo "- проверено: сборка и статические контракты; QEMU загрузчик не проверяет"
+            echo "- приёмка на плате обязательна: SD и NAND (01_docs/41 §7.5)"
+          } > "$notes"
+          gh release create "$tag" \
+            08_uboot_src/out/bootloader/boot.bin \
+            08_uboot_src/out/bootloader/u-boot.img \
+            08_uboot_src/out/bootloader/uboot.bin \
+            08_uboot_src/out/bootloader/sha256sums
+            08_uboot_src/out/bootloader/SIZE.txt \
+            08_uboot_src/out/bootloader/u-boot.commit \
+            08_uboot_src/out/bootloader/u-boot.version \
+            --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"

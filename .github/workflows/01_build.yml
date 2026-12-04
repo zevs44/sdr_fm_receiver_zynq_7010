@@ -112,6 +112,7 @@ jobs:
             files/etc/uci-defaults/* \
             files/etc/rc.button/* \
             files/etc/hotplug.d/button/* \
+            08_uboot_src/scripts/*.sh \
             2>&1 | tee "${RUNNER_TEMP}/shellcheck.txt"
 
       - name: 1.3 Upload shellcheck report
