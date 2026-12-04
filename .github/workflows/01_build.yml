@@ -94,6 +94,9 @@ env:
   # Смена версии — отдельный коммит с прогоном конвейера (W-36).
   SHELLCHECK_VERSION: "0.10.0"
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
+  # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
+  # Обновляется вместе с .standards.version проекта.
+  STANDARDS_REF: v3.35.0
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -145,6 +148,20 @@ jobs:
           echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tgz" | sha256sum -c -
           tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
           /tmp/actionlint -color
+
+      # Канон читается в CI токеном STANDARDS_TOKEN: репозиторий правил
+      # приватный. Проверяются тексты, имена, ссылки и сообщения скриптов;
+      # check_docs и check_workflows ждут исправления ошибок Канона
+      # (#113/#114/#115/#116) и вернутся в шаг после них.
+      - name: 1.5 Canon checks
+        env:
+          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+        run: |
+          gh repo clone zevs44/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"
+          node .standards/scripts/check_text_style.js .
+          node .standards/scripts/check_names.js .
+          node .standards/scripts/check_refs.js .
+          node .standards/scripts/check_scripts.js .
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:

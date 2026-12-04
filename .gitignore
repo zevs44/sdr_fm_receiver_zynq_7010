@@ -17,3 +17,5 @@
 
 # Local tooling (actionlint, editor settings)
 .claude/
+# Клон Канона для проверок: в CI создаётся токеном STANDARDS_TOKEN
+/.standards/
