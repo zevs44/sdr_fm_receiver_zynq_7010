@@ -20,7 +20,7 @@ jobs:
           exec > >(tee -a "$PROBE_LOG") 2>&1
           sha=4d5335278667cde97df087b3e3aca035989e4995
           if gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-               -f ref=refs/tags/probe-token3 -f sha="$sha" >/dev/null; then
+               -f ref=refs/tags/v1.0.1 -f sha="$sha" >/dev/null; then
             echo "PROBE: OK"
           else
             echo "PROBE: FAIL"
