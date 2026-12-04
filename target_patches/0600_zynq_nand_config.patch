@@ -18,6 +18,6 @@ index bd67da0..e74f06b 100644
 +CONFIG_MTD_UBI_BEB_LIMIT=20
 +# CONFIG_MTD_UBI_BLOCK is not set
 +# CONFIG_MTD_UBI_FAULT_INJECTION is not set
-+# Доступ к регистрам PL из LuCI: fmtx и fm_radio используют mmap /dev/mem.
++# /dev/mem: основное включение — CONFIG_KERNEL_DEVMEM=y в configs/*.config; строка ниже нужна, когда override нет.
 +CONFIG_DEVMEM=y
 +# CONFIG_IO_STRICT_DEVMEM is not set
