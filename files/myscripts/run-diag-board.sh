@@ -572,24 +572,34 @@ else
 		fail "uhttpd service: not running"
 	fi
 fi
-if pgrep -f '/usr/bin/mympd' >/dev/null 2>&1; then
-	pass "myMPD service: running"
+# myMPD и MPD работают через звуковую карту FPGA: MPD открывает hw:0,0,
+# myMPD подключается к MPD. В QEMU карты нет, MPD завершается ошибкой,
+# поэтому проверка неприменима и даёт SKIP (D-openwrt-08), а не FAIL.
+# На плате службы запускаются и проверяются как обычно.
+if [ "$PROFILE" = "qemu" ]; then
+	skip "myMPD service: the ALSA card is not emulated in QEMU"
+	skip "myMPD: port 8080 is not checked without the ALSA card in QEMU"
+	skip "MPD: mpc is not checked without the ALSA card in QEMU"
 else
-	fail "myMPD service: /usr/bin/mympd is not running"
-fi
-if grep -q ':1F90 ' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
-	pass "myMPD: listening on port 8080"
-else
-	fail "myMPD: port 8080 is not listening"
-fi
-if command -v mpc >/dev/null 2>&1; then
-	if mpc status >/dev/null 2>&1; then
-		pass "MPD: mpc status answers"
+	if pgrep -f '/usr/bin/mympd' >/dev/null 2>&1; then
+		pass "myMPD service: running"
 	else
-		fail "MPD: mpc cannot reach the server on localhost:6600"
+		fail "myMPD service: /usr/bin/mympd is not running"
 	fi
-else
-	skip "MPD: mpc client is missing"
+	if grep -q ':1F90 ' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+		pass "myMPD: listening on port 8080"
+	else
+		fail "myMPD: port 8080 is not listening"
+	fi
+	if command -v mpc >/dev/null 2>&1; then
+		if mpc status >/dev/null 2>&1; then
+			pass "MPD: mpc status answers"
+		else
+			fail "MPD: mpc cannot reach the server on localhost:6600"
+		fi
+	else
+		skip "MPD: mpc client is missing"
+	fi
 fi
 tail_log=$(logread 2>/dev/null | tail -n 15)
 if [ -n "$tail_log" ]; then
