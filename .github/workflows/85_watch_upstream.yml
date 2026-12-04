@@ -1,17 +1,20 @@
 name: 85 watch upstream
-run-name: 85 watch upstream · every 6h
+run-name: 85 watch upstream · daily
 
-# Раз в 6 часов проверяет, не вышел ли новый стабильный релиз OpenWrt.
+# Раз в сутки проверяет, не вышел ли новый стабильный релиз OpenWrt.
 # Если вышел — обновляет .openwrt-version и запускает сборку.
+# Чаще раза в сутки не нужно: стабильные релизы OpenWrt выходят редко,
+# задержка до суток не влияет на результат (W-48).
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
   actions: write
+  issues: write   # сообщение о падении (W-49)
 
 # Один запуск за раз: два параллельных обновления .openwrt-version дали бы
 # конфликт контекстов (W-26).
@@ -26,6 +29,7 @@ env:
   OPENWRT_REPO: openwrt/openwrt
   VERSION_FILE: .openwrt-version
   BUILD_WORKFLOW: 01_build.yml
+  WATCH_LOG: ${{ github.workspace }}/watch-upstream.log
   # только стабильные теги вида v25.12.6; rc и -snapshot отбрасываются
   STABLE_TAG_REGEX: '^v[0-9]+\.[0-9]+\.[0-9]+$'
 # ─────────────────────────────────────────────────────────────────────
@@ -42,6 +46,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
+          echo "== check $(date -u +%Y-%m-%dT%H:%M:%SZ) =="
           tag="$(gh api "repos/$OPENWRT_REPO/tags" --paginate --jq '.[].name' \
                  | grep -E "$STABLE_TAG_REGEX" | sort -V | tail -1)"
           if [ -z "$tag" ]; then
@@ -54,6 +60,7 @@ jobs:
       - name: 1.3 Compare with pinned version
         id: cmp
         run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
           current="$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)"
           echo "current: ${current:-none}"
           if [ "${{ steps.latest.outputs.tag }}" = "$current" ]; then
@@ -67,6 +74,7 @@ jobs:
         env:
           TAG: ${{ steps.latest.outputs.tag }}
         run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
           # Не закрепляем версию, пока не убедились, что патч-слой на неё
           # ложится: иначе `.openwrt-version` укажет на сломанную версию и
           # каждая следующая сборка будет падать на apply.sh.
@@ -94,9 +102,10 @@ jobs:
       - name: 1.5 Update pinned version
         if: steps.cmp.outputs.changed == 'true'
         run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
           echo "${{ steps.latest.outputs.tag }}" > "$VERSION_FILE"
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name  "zevs44"
+          git config user.email "54039751+zevs44@users.noreply.github.com"
           git add "$VERSION_FILE"
           git commit -m "chore: update OpenWrt to ${{ steps.latest.outputs.tag }}"
           git push
@@ -106,5 +115,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          exec > >(tee -a "$WATCH_LOG") 2>&1
           gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="${{ steps.latest.outputs.tag }}"
           echo "build started"
+
+      - name: 9.1 report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Watch upstream failed"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+      - name: 9.2 upload log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-upstream-log-${{ github.run_id }}
+          path: ${{ env.WATCH_LOG }}
+          if-no-files-found: ignore
+          # Диагностический отчёт — 30 дней (W-46).
+          retention-days: 30
