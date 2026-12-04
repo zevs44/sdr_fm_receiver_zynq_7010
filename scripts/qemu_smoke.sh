@@ -86,14 +86,8 @@ fi
 echo "== extracting the kernel and DTB =="
 dumpimage -l "$WORK/fit.itb" > "$WORK/fit.list"
 # Порядок образов в FIT может измениться: ищем по типу, индексы 0/1 — запасной путь.
-fit_index() {
-  awk -v want="$1" '
-    /^ *Image [0-9]+/ { idx=$2; sub(/[^0-9].*/, "", idx); type=""; next }
-    /Type:/ { t=$0; sub(/.*Type: */, "", t); if (t == want) { print idx; exit } }
-  ' "$WORK/fit.list"
-}
-kidx="$(fit_index "Kernel Image")"
-didx="$(fit_index "Flat Device Tree")"
+kidx="$(bash "$HERE/scripts/fit.sh" index "$WORK/fit.itb" "Kernel Image")"
+didx="$(bash "$HERE/scripts/fit.sh" index "$WORK/fit.itb" "Flat Device Tree")"
 [ -n "$kidx" ] || kidx=0
 [ -n "$didx" ] || didx=1
 echo "   FIT images: kernel #$kidx, DTB #$didx"

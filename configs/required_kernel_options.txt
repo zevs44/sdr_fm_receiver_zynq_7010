@@ -1,0 +1,14 @@
+# Опции ядра, без которых образ теряет звук, NAND или /dev/mem.
+# Проверяются дважды: по фрагменту target/linux/*/config-<версия> до сборки
+# (check_config.sh) и по итоговому build_dir/.../linux-*/.config после неё
+# (check_kernel_config.sh). Формат — один символ CONFIG_* на строку;
+# комментарии с # пропускаются.
+CONFIG_SOUND
+CONFIG_SND
+CONFIG_SND_SOC_ADI_AXI_I2S
+CONFIG_SND_SIMPLE_CARD
+CONFIG_MTD_RAW_NAND
+CONFIG_MTD_NAND_PL35X
+CONFIG_MTD_UBI
+CONFIG_UBIFS_FS
+CONFIG_DEVMEM

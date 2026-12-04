@@ -246,10 +246,7 @@ if [ -n "$fat_off" ]; then
     if command -v dumpimage >/dev/null 2>&1 && command -v dtc >/dev/null 2>&1; then
       # Индекс DTB берём по типу, а не по номеру: порядок образов в FIT
       # может измениться (Q70).
-      didx="$(dumpimage -l "$TMP/fit.itb" 2>/dev/null | awk '
-        /^ *Image [0-9]+/ { idx=$2; sub(/[^0-9].*/, "", idx); type=""; next }
-        /Type:/ { t=$0; sub(/.*Type: */, "", t); if (t == "Flat Device Tree") { print idx; exit } }
-      ')"
+      didx="$(bash "$HERE/scripts/fit.sh" index "$TMP/fit.itb" "Flat Device Tree")"
       [ -n "$didx" ] || didx=1
       if dumpimage -T flat_dt -p "$didx" -o "$TMP/board.dtb" "$TMP/fit.itb" >/dev/null 2>&1 &&
          dtc -I dtb -O dts "$TMP/board.dtb" > "$TMP/board.dts" 2>/dev/null; then

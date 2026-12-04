@@ -18,14 +18,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OWRT="${1:-$HERE/openwrt}"
 
-CONF=""
-for candidate in "$OWRT"/build_dir/target-*/linux-*/linux-*/.config; do
-  [ -f "$candidate" ] || continue
-  CONF="$candidate"
-done
+CONF="$(find "$OWRT/build_dir" -type f -path '*/linux-*/linux-*/.config' 2>/dev/null \
+  | sort -V | tail -1 || true)"
 
 if [ -z "$CONF" ]; then
   echo "ERROR: the final kernel .config is missing under $OWRT/build_dir — build first" >&2
+  exit 1
+fi
+
+KERNEL_OPTIONS="$HERE/configs/required_kernel_options.txt"
+if [ ! -f "$KERNEL_OPTIONS" ]; then
+  echo "ERROR: kernel option list $KERNEL_OPTIONS is missing" >&2
   exit 1
 fi
 
@@ -35,10 +38,10 @@ echo
 
 fail=0
 checked=0
-for sym in CONFIG_SOUND CONFIG_SND CONFIG_SND_SOC_ADI_AXI_I2S \
-           CONFIG_SND_SIMPLE_CARD CONFIG_MTD_RAW_NAND \
-           CONFIG_MTD_NAND_PL35X CONFIG_MTD_UBI CONFIG_UBIFS_FS \
-           CONFIG_DEVMEM; do
+while IFS= read -r sym || [ -n "$sym" ]; do
+  case "$sym" in
+    '' | \#*) continue ;;
+  esac
   checked=$((checked + 1))
   if grep -qx "$sym=y" "$CONF"; then
     printf '  PASS %s\n' "$sym"
@@ -46,7 +49,7 @@ for sym in CONFIG_SOUND CONFIG_SND CONFIG_SND_SOC_ADI_AXI_I2S \
     fail=$((fail + 1))
     printf '  FAIL %s is missing from the final kernel config\n' "$sym"
   fi
-done
+done < "$KERNEL_OPTIONS"
 
 echo
 echo "Summary: checked $checked, failures $fail"

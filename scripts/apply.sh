@@ -26,8 +26,8 @@ CFG="$HERE/configs/zynq_antminer_s9.config"
 VERSION="$(tr -d '[:space:]' < "$HERE/.openwrt-version" 2>/dev/null || echo '')"
 
 # цель и подцель берутся из конфига, чтобы не дублировать их в скрипте
-TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9]*\)=y$/\1/p' "$CFG" | head -1)"
-SUBTARGET="$(sed -n 's/^CONFIG_TARGET_[a-z0-9]*_\([a-z0-9]*\)=y$/\1/p' "$CFG" | head -1)"
+TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$CFG" | head -1)"
+SUBTARGET="$(sed -n 's/^CONFIG_TARGET_[a-z0-9_]*_\([a-z0-9_]*\)=y$/\1/p' "$CFG" | head -1)"
 if [ -z "$TARGET" ] || [ -z "$SUBTARGET" ]; then
   echo "ERROR: cannot determine target and subtarget from $CFG" >&2
   echo "   Expected lines CONFIG_TARGET_<target>=y and CONFIG_TARGET_<target>_<subtarget>=y." >&2

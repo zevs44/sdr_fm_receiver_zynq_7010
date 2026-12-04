@@ -263,10 +263,10 @@ jobs:
           check_patched "$tl/patches/0006-dts-antminer-s9-input.patch"
           check_patched "$tl/patches/0007-dts-antminer-s9-sd-detect.patch"
           check_patched "$tl/Makefile"
-          # Имя конфига ядра зависит от версии: config-6.12, config-6.18 и т. д.
-          kconf="$(find "$tl" -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1)"
+          # Имя конфига ядра зависит от версии: config-6.12, config-7.0 и т. д.
+          kconf="$(find "$tl" -maxdepth 1 -name 'config-[0-9]*' 2>/dev/null | sort -V | tail -1)"
           if [ -z "$kconf" ]; then
-            echo "ERROR: no config-6.* in $tl" >&2
+            echo "ERROR: no config-<version> in $tl" >&2
             failed=1
           else
             check_patched "$kconf"

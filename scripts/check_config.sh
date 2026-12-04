@@ -106,33 +106,39 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$REQ"
 
 # ── опции ядра из target_patches ────────────────────────────────────────────
-# Символы Kconfig в target/linux/*/config-6.* не входят в запрошенный конфиг
-# OpenWrt, поэтому сверх defconfig их никто не проверяет. При невыполненной
-# зависимости kconfig отбрасывает символ без сообщения об ошибке: звук и NAND
-# исчезают из ядра, а сборка остаётся успешной (образ v25.12.6, журнал
-# 17_boot_log_v25_12_6.md).
+# Символы Kconfig в target/linux/*/config-<версия> не входят в запрошенный
+# конфиг OpenWrt, поэтому сверх defconfig их никто не проверяет. При
+# невыполненной зависимости kconfig отбрасывает символ без сообщения об
+# ошибке: звук и NAND исчезают из ядра, а сборка остаётся успешной.
 # Имя файла берём шаблоном и версией сортировки: при смене ядра оно станет
-# config-6.18 и т. п. Каталог цели берётся из запрошенного конфига.
-TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9]*\)=y$/\1/p' "$REQ" | head -1)"
-KCONF="$(find "$OWRT/target/linux/${TARGET:-zynq}" -maxdepth 1 -name 'config-6.*' 2>/dev/null | sort -V | tail -1 || true)"
+# config-6.18, config-7.0 и т. п. Каталог цели берётся из запрошенного конфига.
+TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$REQ" | head -1)"
+KCONF="$(find "$OWRT/target/linux/${TARGET:-zynq}" -maxdepth 1 -name 'config-[0-9]*' 2>/dev/null | sort -V | tail -1 || true)"
 if [ -z "$KCONF" ]; then
   echo
-  echo "ERROR: no config-6.* in target/linux/${TARGET:-zynq} — target not found or patches did not apply." >&2
+  echo "ERROR: no config-<version> in target/linux/${TARGET:-zynq} — target not found or patches did not apply." >&2
   fail=$((fail + 1))
 else
   echo
   echo "== kernel options in $(basename "$KCONF") =="
-  for sym in CONFIG_SOUND CONFIG_SND CONFIG_SND_SOC_ADI_AXI_I2S \
-             CONFIG_SND_SIMPLE_CARD CONFIG_MTD_RAW_NAND \
-             CONFIG_MTD_NAND_PL35X CONFIG_MTD_UBI CONFIG_UBIFS_FS; do
-    checked=$((checked + 1))
-    if grep -qx "$sym=y" "$KCONF"; then
-      printf '  PASS %-32s\n' "$sym"
-    else
-      fail=$((fail + 1))
-      printf '  FAIL %-32s missing from %s: the kernel will be built without this feature\n' "$sym" "$(basename "$KCONF")"
-    fi
-  done
+  KERNEL_OPTIONS="$HERE/configs/required_kernel_options.txt"
+  if [ ! -f "$KERNEL_OPTIONS" ]; then
+    echo "ERROR: kernel option list $KERNEL_OPTIONS is missing" >&2
+    fail=$((fail + 1))
+  else
+    while IFS= read -r sym || [ -n "$sym" ]; do
+      case "$sym" in
+        '' | \#*) continue ;;
+      esac
+      checked=$((checked + 1))
+      if grep -qx "$sym=y" "$KCONF"; then
+        printf '  PASS %-32s\n' "$sym"
+      else
+        fail=$((fail + 1))
+        printf '  FAIL %-32s missing from %s: the kernel will be built without this feature\n' "$sym" "$(basename "$KCONF")"
+      fi
+    done < "$KERNEL_OPTIONS"
+  fi
 fi
 
 echo
