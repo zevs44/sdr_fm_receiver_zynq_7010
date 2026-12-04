@@ -25,6 +25,11 @@ MD5_FSBL=cd91ce4084b5a93c1399a772c9774a99     # fe ff ff ea — начало FSB
 MD5_UIMAGE=5f17afccbf287522dacddc0d09e4e03f   # 27 05 19 56 — uImage
 MD5_FIT=51ac24e042ded1e5a13eed50d144d16b      # d0 0d fe ed — FIT
 MD5_GZIP=5b25786f919872ca265a821a845567c0     # 1f 8b — gzip
+# Смещения U-Boot в разделе `uboot` (08_uboot_src/config/nand_layout.env):
+# primary/redundant и размер слота. SPL читает primary, при сбое — redundant.
+UBOOT_PRIMARY_OFFS=0x80000
+UBOOT_REDUND_OFFS=0x1C0000
+NAND_ERASE_BLOCK=0x20000
 # -----------------------------------------------------------------------------
 
 LOG=/tmp/nand_install.log
@@ -189,7 +194,23 @@ log "root filesystem written"
 if [ "$MODE" = full ]; then
 	log "writing bootloader, bitstream and kernel"
 	mtd write "$MNT/boot.bin" boot || die "mtd write boot failed"
+	# U-Boot пишется дважды: primary в начале раздела и redundant по
+	# смещению. SPL при сбое primary читает вторую копию; без неё там мусор.
+	uboot_mtd="$(mtd_idx uboot)"
 	mtd write "$MNT/uboot.bin" uboot || die "mtd write uboot failed"
+	if [ "$UBOOT_REDUND_OFFS" != "$UBOOT_PRIMARY_OFFS" ]; then
+		rel=$((UBOOT_REDUND_OFFS - UBOOT_PRIMARY_OFFS))
+		uboot_size="$(wc -c < "$MNT/uboot.bin")"
+		part_bytes=$((0x$(mtd_size uboot)))
+		[ $((rel + uboot_size)) -le "$part_bytes" ] ||
+			die "uboot.bin does not fit into the redundant slot"
+		erase_start=$((rel / NAND_ERASE_BLOCK))
+		erase_count=$(((uboot_size + NAND_ERASE_BLOCK - 1) / NAND_ERASE_BLOCK))
+		flash_erase "/dev/mtd$uboot_mtd" "$erase_start" "$erase_count" ||
+			die "erasing the redundant U-Boot slot failed"
+		nandwrite -p -s "$rel" "/dev/mtd$uboot_mtd" "$MNT/uboot.bin" ||
+			die "writing the redundant U-Boot copy failed"
+	fi
 	mtd write "$MNT/uboot_env_nand.bin" uboot_env || die "mtd write uboot_env failed"
 	mtd write "$MNT/system.bit.gz" fpga || die "mtd write fpga failed"
 	mtd write "$MNT/fit.itb" kernel || die "mtd write kernel failed"
@@ -198,6 +219,13 @@ if [ "$MODE" = full ]; then
 	log "verifying by read-back"
 	mtd verify "$MNT/boot.bin" boot || die "verify boot failed"
 	mtd verify "$MNT/uboot.bin" uboot || die "verify uboot failed"
+	if [ "$UBOOT_REDUND_OFFS" != "$UBOOT_PRIMARY_OFFS" ]; then
+		nanddump -s "$rel" -l "$uboot_size" "/dev/mtd$uboot_mtd" > /tmp/uboot_redund.bin ||
+			die "reading the redundant U-Boot copy failed"
+		cmp -s /tmp/uboot_redund.bin "$MNT/uboot.bin" ||
+			die "verify of the redundant U-Boot copy failed"
+		rm -f /tmp/uboot_redund.bin
+	fi
 	mtd verify "$MNT/uboot_env_nand.bin" uboot_env || die "verify uboot_env failed"
 	mtd verify "$MNT/system.bit.gz" fpga || die "verify fpga failed"
 	mtd verify "$MNT/fit.itb" kernel || die "verify kernel failed"
