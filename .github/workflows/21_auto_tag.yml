@@ -28,9 +28,12 @@ concurrency:
   group: auto-tag
   cancel-in-progress: false
 
+env:
+  AUTO_TAG_LOG: ${{ github.workspace }}/auto-tag.log
+
 jobs:
   tag:
-    name: 21.1 tag and release
+    name: 21 tag and release
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -47,6 +50,7 @@ jobs:
           WR_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_ID: ${{ github.event.workflow_run.id }}
         run: |
+          exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           if [ "$EVENT" = "workflow_run" ]; then
             # Публикуется только сборка, запущенная пушем в main.
             if [ "$WR_EVENT" != "push" ] || [ "$WR_CONCLUSION" != "success" ] || [ "$WR_BRANCH" != "main" ]; then
@@ -93,6 +97,7 @@ jobs:
         id: version
         if: steps.run.outputs.skip != 'true'
         run: |
+          exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
           if [ -z "$version" ]; then
             echo "ERROR: CHANGELOG.md has no '## vX.Y.Z' section" >&2
@@ -113,6 +118,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
         run: |
+          exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
             -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit -q .sha)"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" \
@@ -125,5 +131,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           gh workflow run 01_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
           echo "release run started for $VERSION"
+
+      - name: 21.6 Upload log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auto-tag-log-${{ github.run_id }}
+          path: ${{ env.AUTO_TAG_LOG }}
+          if-no-files-found: ignore
+          # Диагностический отчёт — 30 дней (W-46).
+          retention-days: 30
