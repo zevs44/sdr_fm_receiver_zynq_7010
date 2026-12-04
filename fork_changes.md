@@ -31,7 +31,7 @@ PCM5102**. Ни один файл автора не удалён. Всё, что
 | Проект Vivado: блок-дизайн, RTL, IP, `sdr_recv.xdc` | `vivado_2023.2/` |
 | Все 19 пакетов | `packages/` (изменены только четыре файла — раздел 2) |
 | Описание проекта | `README.md`, `README_ru.md` |
-| Загрузчик `boot.bin`, `u-boot.img`, `uboot_env.bin` | релиз автора, папка `bootloader/` |
+| Загрузчик `boot.bin`, `u-boot.img`, `uboot_env.bin` | релиз автора, папка `bootloader/author/` |
 | Штатный битстрим | релиз автора, `bitstream/system.bit.gz` |
 
 В репозитории автора бинарных файлов нет, поэтому загрузчик и битстрим взяты
@@ -77,8 +77,8 @@ Upstream-коммит `e050bb7` добавляет в OpenWrt две вещи д
   в `include/configs/bitmain_antminer_s9.h`: импорт `uEnv.txt` с SD и загрузка
   `fit.itb` командой `bootm`.
 
-В форке исключены оба: загрузчик приходит готовым (`bootloader/u-boot.img`,
-`bootloader/uboot.bin`) из релиза автора. Функционально загрузка с SD уже есть:
+В форке исключены оба: загрузчик приходит готовым (`bootloader/author/u-boot.img`,
+`bootloader/author/uboot.bin`) из релиза автора. Функционально загрузка с SD уже есть:
 U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-загрузчик
 2016.03 читает своё окружение из `uboot_env`.
 

@@ -284,7 +284,8 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic
 ## Загрузчик
 
 `boot.bin`, `u-boot.img` и `uboot_env.bin` **не собираются**: они поставляются
-готовыми в `bootloader/` и копируются в образ. U-Boot из OpenWrt 25.12 (версия
+готовыми в `bootloader/author/` и копируются в образ; вариант выбирается
+переменной `BOOTLOADER`. U-Boot из OpenWrt 25.12 (версия
 2019.07) для этой платы не собирается — поддержка в upstream написана под
 U-Boot 2026.04, а FSBL для платы строится в Vitis, а не в OpenWrt.
 

@@ -61,7 +61,7 @@ These limits do not affect the normal installation; they explain why two
 loaders are needed and how to recover. Action is required only if boot fails.
 - **NAND bootloader environment.** The loader keeps its environment in the
   `uboot_env` partition as two 128-Kb copies with a copy number. The file
-  `bootloader/uboot_env_nand.bin` is built from `bootloader/env_vars.txt`, and
+  `bootloader/author/uboot_env_nand.bin` is built from `bootloader/author/env_vars.txt`, and
   `/etc/fw_env.config` lists both copies. The FAT partition keeps
   `uboot_env.bin` for the SD loader and `uboot_env_nand.bin` for NAND; the
   installer writes the second. After `nand_install --full`, set the boot jumpers

@@ -60,7 +60,7 @@ nand_install                    # спросит слово INSTALL
 загрузчика и как восстановиться. Действие требуется только при отказе загрузки.
 - **Окружение NAND-загрузчика.** Загрузчик хранит окружение в разделе
   `uboot_env` двумя копиями по 128 Кб с номером копии. Файл
-  `bootloader/uboot_env_nand.bin` собирается из `bootloader/env_vars.txt`,
+  `bootloader/author/uboot_env_nand.bin` собирается из `bootloader/author/env_vars.txt`,
   а `/etc/fw_env.config` перечисляет обе копии. На FAT-разделе лежат
   `uboot_env.bin` для SD-загрузчика и `uboot_env_nand.bin` для NAND;
   установщик пишет второй. После `nand_install --full` переставить перемычки

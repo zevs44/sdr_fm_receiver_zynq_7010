@@ -4,11 +4,12 @@
 #
 # Использование:
 #   bash scripts/apply.sh [путь-к-openwrt]
-#   по умолчанию — ./openwrt рядом с репозиторием
+#   BOOTLOADER=mainline bash scripts/apply.sh [путь-к-openwrt]
+#   по умолчанию — ./openwrt рядом с репозиторием и вариант author
 #
 # Что делает:
 #   1. накладывает все патчи из target_patches/ по порядку (с проверкой, что ложатся);
-#   2. копирует битстрим в дерево сборки (если он есть);
+#   2. копирует файлы выбранного загрузчика (bootloader/<вариант>/) и битстрим;
 #   3. подключает фид автора как локальный src-link и ставит все фиды;
 #   4. ставит наш .config и запускает make defconfig.
 #
@@ -65,36 +66,55 @@ else
 fi
 
 echo "== 2. files for the FAT partition =="
+# Вариант загрузчика: пара автора или своя сборка (01_docs/41 §7). Манифест
+# variant.env перечисляет файлы варианта, контрольные суммы в sha256sums
+# исключают подмену. Общие данные платы (uboot_env*) остаются в
+# bootloader/author/ и подключаются полем ENV_FILES.
+BOOTLOADER="${BOOTLOADER:-author}"
+BL_DIR="$HERE/bootloader/$BOOTLOADER"
+if [ ! -f "$BL_DIR/variant.env" ]; then
+  echo "ERROR: unknown bootloader variant '$BOOTLOADER' (no $BL_DIR/variant.env)" >&2
+  echo "   Available: $(cd "$HERE/bootloader" && ls -d */ 2>/dev/null | tr -d '/')" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. "$BL_DIR/variant.env"
+if [ "${NAME:-}" != "$BOOTLOADER" ]; then
+  echo "ERROR: $BL_DIR/variant.env declares NAME='${NAME:-}', expected '$BOOTLOADER'" >&2
+  exit 1
+fi
+if [ -z "${FILES:-}" ]; then
+  echo "ERROR: $BL_DIR/variant.env has no FILES" >&2
+  exit 1
+fi
+if ! (cd "$BL_DIR" && sha256sum -c --quiet sha256sums); then
+  echo "ERROR: checksum mismatch in bootloader/$BOOTLOADER (sha256sums)" >&2
+  exit 1
+fi
 mkdir -p "$OWRT/antminer"
-for f in boot.bin u-boot.img; do
-  if [ -f "$HERE/bootloader/$f" ]; then
-    cp "$HERE/bootloader/$f" "$OWRT/antminer/$f"
-    echo "   bootloader: $f ($(wc -c < "$OWRT/antminer/$f") bytes)"
-  else
-    echo "   ERROR: bootloader/$f is missing — the image will not boot" >&2
+# FILES и ENV_FILES — списки через пробел из манифеста; разбиение нужно.
+# shellcheck disable=SC2086
+for f in $FILES; do
+  if [ ! -f "$BL_DIR/$f" ]; then
+    if [ "$f" = "uboot.bin" ] && [ "${NAND_INSTALL:-yes}" = "no" ]; then
+      echo "   bootloader ($BOOTLOADER): $f is not shipped (NAND_INSTALL=no)"
+      continue
+    fi
+    echo "ERROR: bootloader/$BOOTLOADER/$f is missing" >&2
     exit 1
   fi
+  cp "$BL_DIR/$f" "$OWRT/antminer/$f"
+  echo "   bootloader ($BOOTLOADER): $f ($(wc -c < "$OWRT/antminer/$f") bytes)"
 done
-# Окружение необязательно: без него U-Boot работает на значениях по умолчанию,
-# а nand_install проверит наличие файла сам.
-if [ -f "$HERE/bootloader/uboot.bin" ]; then
-  cp "$HERE/bootloader/uboot.bin" "$OWRT/antminer/uboot.bin"
-  echo "   NAND U-Boot: uboot.bin ($(wc -c < "$OWRT/antminer/uboot.bin") bytes)"
-else
-  echo "   WARNING: bootloader/uboot.bin is missing — NAND install will be unavailable"
-fi
-if [ -f "$HERE/bootloader/uboot_env.bin" ]; then
-  cp "$HERE/bootloader/uboot_env.bin" "$OWRT/antminer/uboot_env.bin"
-  echo "   SD U-Boot environment: uboot_env.bin ($(wc -c < "$OWRT/antminer/uboot_env.bin") bytes)"
-else
-  echo "   WARNING: bootloader/uboot_env.bin is missing — the SD U-Boot will use its defaults"
-fi
-if [ -f "$HERE/bootloader/uboot_env_nand.bin" ]; then
-  cp "$HERE/bootloader/uboot_env_nand.bin" "$OWRT/antminer/uboot_env_nand.bin"
-  echo "   NAND U-Boot environment: uboot_env_nand.bin ($(wc -c < "$OWRT/antminer/uboot_env_nand.bin") bytes)"
-else
-  echo "   WARNING: bootloader/uboot_env_nand.bin is missing — NAND boot will not work"
-fi
+# shellcheck disable=SC2086
+for f in ${ENV_FILES:-}; do
+  if [ ! -f "$HERE/bootloader/$f" ]; then
+    echo "ERROR: shared environment file bootloader/$f is missing" >&2
+    exit 1
+  fi
+  cp "$HERE/bootloader/$f" "$OWRT/antminer/$(basename "$f")"
+  echo "   bootloader ($BOOTLOADER): $(basename "$f") from bootloader/$f"
+done
 if [ -f "$HERE/bitstream/system.bit.gz" ]; then
   cp "$HERE/bitstream/system.bit.gz" "$OWRT/antminer/system.bit.gz"
   echo "   bitstream: $(wc -c < "$OWRT/antminer/system.bit.gz") bytes"

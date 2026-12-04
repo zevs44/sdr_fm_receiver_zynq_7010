@@ -105,14 +105,16 @@ for f in boot.bin uboot.bin uboot_env_nand.bin system.bit.gz fit.itb; do
 done
 
 # Загрузчик должен уметь читать NAND: SPL без NAND-драйвера в режиме NAND
-# не стартует. Признак собранного драйвера — строка OnDie ECC (микросхема
-# Micron 2c:da). Обход только для восстановления: --force.
+# не стартует. Признак собранного драйвера — строка про внутрикристальный ECC
+# (микросхема Micron 2c:da). Пара автора печатает «OnDie ECC», mainline-сборка —
+# «Micron on-die ECC». Обход только для восстановления: --force.
 spl_has_string() {
-	dd if="$MNT/boot.bin" bs=65536 2>/dev/null | grep -q "$1"
+	grep -aq "$1" "$MNT/boot.bin"
 }
 if [ "$MODE" = full ] && [ "$FORCE" != 1 ]; then
-	spl_has_string "OnDie ECC" ||
+	if ! spl_has_string "OnDie ECC" && ! spl_has_string "Micron on-die ECC"; then
 		die "boot.bin has no NAND driver: NAND boot is impossible (use --force only for recovery)"
+	fi
 fi
 
 if [ "$MODE" = full ]; then

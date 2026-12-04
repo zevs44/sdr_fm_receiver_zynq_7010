@@ -20,7 +20,7 @@
 | Запись | Где в репозитории |
 |---|---|
 | E2 | `packages/` — пакеты автора, имена как в исходном репозитории |
-| E4 | `files/uEnv.txt`, `bootloader/u-boot.img` — имена заданы U-Boot |
+| E4 | `files/uEnv.txt`, `bootloader/*/u-boot.img` — имена заданы U-Boot |
 | E5 | `files/etc/uci-defaults/` — путь задан OpenWrt |
 | E7 | `files/myscripts/` — имя `run-diag-board.sh` задано соглашением домена `openwrt`; домен в этом репозитории не объявлен, поэтому путь внесён в `.namingignore`. Каталог также содержит `run-read-temperature.sh` (проектное исключение P1) |
 
@@ -34,5 +34,5 @@
 | packages/ | E2 |
 | files/etc/uci-defaults/ | E5 |
 | files/uEnv.txt | E4 |
-| bootloader/u-boot.img | E4 |
+| bootloader/*/u-boot.img | E4 |
 | files/myscripts/ | E7 |
