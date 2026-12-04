@@ -32,7 +32,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN_DIR="${1:-$HERE/openwrt/bin/targets/zynq/generic}"
+# Путь по умолчанию выводится из конфига: при смене цели или подцели править
+# скрипт не нужно (Q112).
+CFG="$HERE/configs/zynq_antminer_s9.config"
+TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$CFG" 2>/dev/null | head -1)"
+SUBTARGET="$(sed -n 's/^CONFIG_TARGET_[a-z0-9_]*_\([a-z0-9_]*\)=y$/\1/p' "$CFG" 2>/dev/null | head -1)"
+BIN_DIR="${1:-$HERE/openwrt/bin/targets/${TARGET:-zynq}/${SUBTARGET:-generic}}"
 
 pass=0
 fail=0

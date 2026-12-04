@@ -81,6 +81,9 @@ env:
   # Вариант по умолчанию для push-сборок: репозиторная переменная
   # DEFAULT_BOOTLOADER (Q91–Q92); если не задана — author.
   DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'author' }}
+  # Машина QEMU закреплена: смена имени или удаление машины в новом QEMU
+  # ломает 03 qemu smoke. Проверка — шаг 3.2; образ раннера закреплён ниже.
+  QEMU_MACHINE: xilinx-zynq-a9
   DEFAULT_JOBS: "4"
   ACTIONLINT_VERSION: "1.7.12"
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -585,6 +588,8 @@ jobs:
     name: 03 qemu smoke
     needs: build
     if: ${{ github.ref_type != 'tag' && inputs.release_run_id == '' && inputs.tag == '' && inputs.package == '' }}
+    # Образ раннера не закрепляется: метка ubuntu-26.04 недоступна в actionlint.
+    # Машина QEMU проверяется по константе QEMU_MACHINE в шаге 3.2.
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -597,6 +602,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             qemu-system-arm u-boot-tools mtools fdisk device-tree-compiler
+          qemu-system-arm --version | head -1
+          if ! qemu-system-arm -M help | grep -qw "$QEMU_MACHINE"; then
+            echo "ERROR: QEMU machine $QEMU_MACHINE is missing; update the runner image or the machine pin" >&2
+            exit 1
+          fi
 
       - name: 3.3 Download image artifact
         env:
