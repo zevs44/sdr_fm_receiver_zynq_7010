@@ -1,10 +1,10 @@
 # Загрузчик
 
 В репозитории два варианта загрузчика: `author/` — готовая пара автора прошивки,
-`mainline/` — своя сборка из mainline U-Boot (появляется по плану
-`01_docs/41_uboot_build_options.md`; до приёмки в образ не входит). Вариант
-выбирается переменной `BOOTLOADER` (`author` по умолчанию) и манифестом
-`variant.env` в каталоге варианта.
+`mainline/` — своя сборка из U-Boot 2026.10. Пара `mainline` собрана 2026-12-04
+(workflow `68 uboot build`); до приёмки на плате вариантом по умолчанию остаётся
+`author`. Вариант выбирается переменной `BOOTLOADER` и манифестом `variant.env`
+в каталоге варианта.
 
 ## Почему пара автора не собирается здесь
 
@@ -45,6 +45,40 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 `boot.bin` совпадает байт-в-байт с версией из overlay-сборки автора
 (`Antminer_S9-boot.bin`), то есть FSBL у обоих его проектов один.
 
+## Что лежит в mainline/
+
+| Файл | Размер | SHA-256 | Что это |
+|---|---|---|---|
+| `boot.bin` | 122 020 | `efa63bed65925d7a…` | SPL U-Boot 2026.10: один на SD и NAND, драйверы MMC/FAT и NAND |
+| `u-boot.img` | 730 264 | `9eca4edfd7dcef5b…` | U-Boot 2026.10 для FAT-раздела SD: читает `uEnv.txt` |
+| `uboot.bin` | 730 264 | `9eca4edfd7dcef5b…` | тот же образ для раздела NAND `uboot` (копия `u-boot.img`) |
+| `uboot.commit` | — | — | закреплённый commit U-Boot: `5508406582f6f7120dce0c4b3059819a41788db2` |
+| `uboot.version` | — | — | версия: `2026.10` |
+
+Один SPL обслуживает обе загрузки: в нём собраны драйверы MMC/FAT и NAND.
+`u-boot.img` содержит `bootcmd`, который сначала читает `uEnv.txt` с карты,
+а при её отсутствии загружает битстрим из раздела `fpga` и `fit.itb` из `kernel`.
+Для NAND используется та же сборка, скопированная как `uboot.bin`; `nand_install`
+проверяет в SPL строку `Micron on-die ECC`.
+
+Общие `uboot_env.bin` и `uboot_env_nand.bin` берутся из `author/` (поле
+`ENV_FILES` в `variant.env`): это данные платы, а не версия U-Boot.
+
+Рецепт сборки — `08_uboot_src/` (GPL-2.0, атрибуция atlantian в его `README.md`).
+Пара пересобирается workflow `68 uboot build`; постоянная копия — релиз
+`uboot-v2026.10`.
+
+## Как выбирается вариант
+
+- Вручную в конвейере: вход `bootloader=author|mainline`.
+- Для push-сборок: переменная репозитория `DEFAULT_BOOTLOADER` (сейчас `author`).
+- Локально: `BOOTLOADER=mainline bash scripts/apply.sh`.
+- Артефакт: `sdcard-<вариант>-<тег>-<commit>`; файл образа:
+  `…-sdcard-<вариант>-<commit>.img.gz`.
+- Summary прогона содержит блок «Bootloader»: вариант, источник, SHA-256.
+- `verify_image.sh` сверяет `boot.bin`, `u-boot.img`, `uboot.bin` в образе
+  с файлами выбранного варианта.
+
 ## Как это попадает в образ
 
 1. `scripts/apply.sh` читает `bootloader/<вариант>/variant.env`, сверяет
@@ -56,11 +90,16 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 ## Как заменить
 
-Пара `mainline` собирается workflow `68 uboot build` из `08_uboot_src/`; порядок
-и приёмка — `01_docs/41_uboot_build_options.md` §7. Пара `author` заменяется
-только новым релизом автора: положить файлы в `author/`, пересчитать
-`sha256sums` (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше
-и `fork_changes.md`, пересобрать образ.
+Пара `mainline`:
+
+1. Прогнать `68 uboot build` при необходимости; пару забрать из артефактов.
+2. Проверить на плате по `01_docs/41_uboot_build_options.md` §7.5.
+3. После приёмки положить файлы в `mainline/`, пересчитать `sha256sums`
+   (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.
+4. Переключить `DEFAULT_BOOTLOADER` на `mainline`, когда приёмка завершена.
+
+Пара `author` меняется только новым релизом автора: положить файлы в `author/`,
+пересчитать `sha256sums`, обновить таблицу и `fork_changes.md`, пересобрать образ.
 
 ## Проверка
 
@@ -72,6 +111,7 @@ sha256sum -c scripts/expected_artifacts.sha256
 
 # либо только выбранный вариант
 cd bootloader/author && sha256sum -c sha256sums
+cd bootloader/mainline && sha256sum -c sha256sums
 ```
 
 `boot.bin` начинается с векторов ARM (`fe ff ff ea` ×4), а не с заголовка Xilinx:
