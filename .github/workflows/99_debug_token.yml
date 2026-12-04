@@ -2,6 +2,7 @@ name: 99 debug token
 on: workflow_dispatch
 permissions:
   contents: write
+  actions: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -9,10 +10,12 @@ jobs:
       - name: probe
         env:
           GH_TOKEN: ${{ github.token }}
+          PROBE_LOG: ${{ github.workspace }}/probe.log
         run: |
+          exec > >(tee -a "$PROBE_LOG") 2>&1
           sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           if gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-               -f ref=refs/tags/probe-token -f sha="$sha" >/dev/null; then
+               -f ref=refs/tags/probe-token2 -f sha="$sha" >/dev/null; then
             echo "PROBE: OK"
           else
             echo "PROBE: FAIL"
