@@ -3,13 +3,14 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/target/linux/zynq/patches/0007-dts-antminer-s9-sd-detect.patch
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +diff --git a/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts b/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts
 +index 9d3946f..1111111 100644
 +--- a/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts
 ++++ b/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts
-+@@ -85,3 +85,4 @@
++@@ -85,3 +85,5 @@
 + &sdhci0 {
 +	status = "okay";
+++	disable-wp;
 ++	cd-gpios = <&gpio0 46 0x1>;
 + };
