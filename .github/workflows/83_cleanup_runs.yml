@@ -294,9 +294,7 @@ jobs:
           existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ -n "${GAP_REASON:-}" ]; then
-            body="$body
-
-$GAP_REASON"
+            body="$(printf '%s\n\n%s' "$body" "$GAP_REASON")"
           fi
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
