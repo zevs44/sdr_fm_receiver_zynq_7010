@@ -482,7 +482,18 @@ else
 	else
 		fail "NAND space: df failed for /"
 	fi
-	show "ubinfo -d 0" ubinfo -d 0
+	# При загрузке с карты UBI не подключён: ubinfo штатно печатает ошибку.
+	# Показываем состояние явно, чтобы журнал не выглядел как отказ (счётчики
+	# PASS/FAIL/SKIP не меняются).
+	case "$(cat /proc/cmdline)" in
+		*root=/dev/mmcblk*)
+			emit "--- ubinfo -d 0 ---"
+			emit "UBI is not attached when booted from the SD card; nothing to show"
+			;;
+		*)
+			show "ubinfo -d 0" ubinfo -d 0
+			;;
+	esac
 
 	if [ -f /etc/fw_env.config ]; then
 		pass "U-Boot environment: /etc/fw_env.config is present"
