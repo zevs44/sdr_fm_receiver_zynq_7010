@@ -61,9 +61,11 @@ on:
 
 concurrency:
   # На main идущую сборку не отменяем: она длится ~1,5 ч и содержит артефакт
-  # образа; новая постановка встанет в очередь. На ветках отмена безопасна.
-  # Прогон по тегу не отменяем никогда: это публикация релиза.
-  group: build-image-${{ github.ref }}
+  # образа; новая постановка того же варианта встанет в очередь. На ветках
+  # отмена безопасна. Прогон по тегу не отменяем никогда: это публикация релиза.
+  # Вариант загрузчика входит в группу (W-26, W-68): author и mainline
+  # собираются одновременно, и ручной mainline не вытесняется пушем author.
+  group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
