@@ -1,0 +1,100 @@
+name: 12 structure check
+run-name: 12 structure check · ${{ github.event_name }}
+
+# Проверка до слияния: те же анализаторы, что в шаге «01 lint» продуктового
+# конвейера, но без сборки. Отдельный файл — фоновая задача, не привязанная
+# к конкретной сборке (W-05); продуктовый конвейер остаётся один (W-04).
+# Роль 12 — structure_check по словарю W-51.
+#
+# Секрет STANDARDS_TOKEN нужен для клона приватного Канона. Ветки проекта
+# лежат в этом же репозитории, поэтому секрет доступен; для PR из форка
+# шаг 1.4 завершится ошибкой без токена.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Проверка короткая; новая редакция PR отменяет прежнюю (W-26).
+  group: structure-check-${{ github.ref }}
+  cancel-in-progress: true
+
+# ─────────────────────────────────────────────────────────────────────
+# КОНСТАНТЫ
+# Версии закреплены (W-33): смена версии — отдельный коммит с прогоном (W-36).
+# ─────────────────────────────────────────────────────────────────────
+env:
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  SHELLCHECK_VERSION: "0.10.0"
+  SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
+  STANDARDS_REF: v3.41.0
+# ─────────────────────────────────────────────────────────────────────
+
+jobs:
+  checks:
+    name: 01 checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 1.1 checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 1.2 resolve commit
+        id: head
+        run: echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: 1.3 shellcheck
+        run: |
+          set -euo pipefail
+          url="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o /tmp/shellcheck.tar.xz "$url"
+          echo "${SHELLCHECK_SHA256}  /tmp/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/shellcheck.tar.xz -C /tmp
+          sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          shellcheck --version
+          # -P SCRIPTDIR: относительные source разрешаются от каталога скрипта (W-34).
+          # Уровень style: любое замечание останавливает проверку (W-35).
+          shellcheck -P SCRIPTDIR -S style \
+            scripts/*.sh \
+            files/myscripts/*.sh \
+            files/etc/uci-defaults/* \
+            files/etc/rc.button/* \
+            files/etc/hotplug.d/button/* \
+            08_uboot_src/scripts/*.sh \
+            2>&1 | tee "${RUNNER_TEMP}/structure-check.txt"
+
+      - name: 1.4 actionlint
+        run: |
+          set -euo pipefail
+          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o /tmp/actionlint.tgz "$url"
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tgz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -color 2>&1 | tee -a "${RUNNER_TEMP}/structure-check.txt"
+
+      - name: 1.5 Canon checks
+        env:
+          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh repo clone zevs44/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"
+          {
+            node .standards/scripts/check_text_style.js .
+            node .standards/scripts/check_names.js .
+            node .standards/scripts/check_refs.js .
+            node .standards/scripts/check_scripts.js .
+            node .standards/scripts/check_docs.js .
+            node .standards/scripts/check_workflows.js .
+          } 2>&1 | tee -a "${RUNNER_TEMP}/structure-check.txt"
+
+      - name: 1.6 upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: structure-check-${{ steps.head.outputs.head_sha }}
+          path: ${{ runner.temp }}/structure-check.txt
+          if-no-files-found: warn
+          retention-days: 30
