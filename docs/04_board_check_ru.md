@@ -323,7 +323,15 @@ PASS LuCI commands: wrapper writes to syslog
 с файлом карты.
 
 Выполняется из сеанса, загруженного с SD-карты: карта смонтирована в `/mnt/sdcard`,
-файл `uboot.bin` лежит в её FAT-разделе. Команды:
+файл `uboot.bin` лежит в её FAT-разделе. Если карта не смонтирована, смонтируйте
+её (первый раздел — FAT):
+
+```sh
+mkdir -p /mnt/sdcard
+mount -t vfat /dev/mmcblk0p1 /mnt/sdcard
+```
+
+Команды проверки:
 
 ```sh
 size=$(stat -c %s /mnt/sdcard/uboot.bin)

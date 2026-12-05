@@ -327,7 +327,15 @@ confirms its own read-back; an independent check compares the read data with
 the file on the card.
 
 Run it from the SD boot session: the card is mounted at `/mnt/sdcard` and
-`uboot.bin` is on its FAT partition.
+`uboot.bin` is on its FAT partition. If the card is not mounted, mount it
+(the first partition is FAT):
+
+```sh
+mkdir -p /mnt/sdcard
+mount -t vfat /dev/mmcblk0p1 /mnt/sdcard
+```
+
+Checks:
 
 ```sh
 size=$(stat -c %s /mnt/sdcard/uboot.bin)
