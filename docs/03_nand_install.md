@@ -33,7 +33,9 @@ therefore never copied.
 5. **Lock.** `flock` prevents two installs at once.
 6. **Two stages.** The system is written first; the bootloader only after that.
 7. **Read-back.** `mtd verify` compares each written partition with the source
-   file.
+   file. Its exit code is always 0 (`mtd.c` ignores the result), so the script
+   reads the `Success` line itself. The second U-Boot copy is written with
+   `mtd -p <offset> write` and checked with `nanddump` and `cmp`.
 8. **Log.** Every step goes to `/tmp/nand_install.log` and to the console.
 
 ## Usage

@@ -29,7 +29,6 @@ MD5_GZIP=5b25786f919872ca265a821a845567c0     # 1f 8b — gzip
 # primary/redundant и размер слота. SPL читает primary, при сбое — redundant.
 UBOOT_PRIMARY_OFFS=0x80000
 UBOOT_REDUND_OFFS=0x1C0000
-NAND_ERASE_BLOCK=0x20000
 # -----------------------------------------------------------------------------
 
 LOG=/tmp/nand_install.log
@@ -104,6 +103,22 @@ check_sig() {
 }
 file_size() { wc -c < "$MNT/$1"; }
 part_size() { printf '%d' "$((0x$(mtd_size "$1")))"; }
+# `mtd verify` печатает "Failed", но возвращает 0: main() не проверяет
+# результат mtd_verify (package/system/mtd/src/mtd.c). Итог читается по
+# строке "Success"; иначе запись считается непроверенной. Один разбор
+# вывода на весь скрипт (W-77).
+verify_part() {
+	file="$1"
+	part="$2"
+	out="$(mtd verify "$MNT/$file" "$part" 2>&1)" || true
+	case "$out" in
+		*Success*) : ;;
+		*)
+			printf '%s\n' "$out" | tee -a "$LOG" >&2
+			die "verify $part failed"
+			;;
+	esac
+}
 
 for f in boot.bin uboot.bin uboot_env_nand.bin system.bit.gz fit.itb; do
 	[ -f "$MNT/$f" ] || die "missing file $f on the SD card"
@@ -204,11 +219,11 @@ if [ "$MODE" = full ]; then
 		part_bytes=$((0x$(mtd_size uboot)))
 		[ $((rel + uboot_size)) -le "$part_bytes" ] ||
 			die "uboot.bin does not fit into the redundant slot"
-		erase_start=$((rel / NAND_ERASE_BLOCK))
-		erase_count=$(((uboot_size + NAND_ERASE_BLOCK - 1) / NAND_ERASE_BLOCK))
-		flash_erase "/dev/mtd$uboot_mtd" "$erase_start" "$erase_count" ||
-			die "erasing the redundant U-Boot slot failed"
-		nandwrite -p -s "$rel" "/dev/mtd$uboot_mtd" "$MNT/uboot.bin" ||
+		# `mtd -p` пишет с байтового смещения раздела и сам стирает нужные
+		# блоки. Отдельные flash_erase и nandwrite здесь не нужны: на
+		# mainline-паре прогон 2026-12-05 дал нечитаемый блок (ECC) и
+		# испортил primary.
+		mtd -p "$rel" write "$MNT/uboot.bin" uboot ||
 			die "writing the redundant U-Boot copy failed"
 	fi
 	mtd write "$MNT/uboot_env_nand.bin" uboot_env || die "mtd write uboot_env failed"
@@ -217,8 +232,8 @@ if [ "$MODE" = full ]; then
 	sync
 
 	log "verifying by read-back"
-	mtd verify "$MNT/boot.bin" boot || die "verify boot failed"
-	mtd verify "$MNT/uboot.bin" uboot || die "verify uboot failed"
+	verify_part boot.bin boot
+	verify_part uboot.bin uboot
 	if [ "$UBOOT_REDUND_OFFS" != "$UBOOT_PRIMARY_OFFS" ]; then
 		nanddump -s "$rel" -l "$uboot_size" "/dev/mtd$uboot_mtd" > /tmp/uboot_redund.bin ||
 			die "reading the redundant U-Boot copy failed"
@@ -226,9 +241,9 @@ if [ "$MODE" = full ]; then
 			die "verify of the redundant U-Boot copy failed"
 		rm -f /tmp/uboot_redund.bin
 	fi
-	mtd verify "$MNT/uboot_env_nand.bin" uboot_env || die "verify uboot_env failed"
-	mtd verify "$MNT/system.bit.gz" fpga || die "verify fpga failed"
-	mtd verify "$MNT/fit.itb" kernel || die "verify kernel failed"
+	verify_part uboot_env_nand.bin uboot_env
+	verify_part system.bit.gz fpga
+	verify_part fit.itb kernel
 	log "bootloader written and verified"
 fi
 
