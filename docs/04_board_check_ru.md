@@ -334,12 +334,15 @@ mount -t vfat /dev/mmcblk0p1 /mnt/sdcard
 Команды проверки:
 
 ```sh
-size=$(stat -c %s /mnt/sdcard/uboot.bin)
+size=$(wc -c < /mnt/sdcard/uboot.bin | tr -d ' ')
 nanddump -o -f /tmp/uboot_copy1.bin -s 0 -l "$size" /dev/mtd1
 nanddump -o -f /tmp/uboot_copy2.bin -s 0x140000 -l "$size" /dev/mtd1
 cmp /tmp/uboot_copy1.bin /mnt/sdcard/uboot.bin && echo "copy 1: OK"
 cmp /tmp/uboot_copy2.bin /mnt/sdcard/uboot.bin && echo "copy 2: OK"
 ```
+
+Длину файла даёт `wc -c`: утилиты `stat` в образе нет. Тот же результат даёт
+`busybox stat -c %s /mnt/sdcard/uboot.bin`, если апплет `stat` собран.
 
 Ожидаемый результат — две строки `copy 1: OK` и `copy 2: OK`. Ключ `-o`
 исключает служебную область OOB: `nanddump` читает данные с исправлением

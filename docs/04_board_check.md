@@ -338,12 +338,16 @@ mount -t vfat /dev/mmcblk0p1 /mnt/sdcard
 Checks:
 
 ```sh
-size=$(stat -c %s /mnt/sdcard/uboot.bin)
+size=$(wc -c < /mnt/sdcard/uboot.bin | tr -d ' ')
 nanddump -o -f /tmp/uboot_copy1.bin -s 0 -l "$size" /dev/mtd1
 nanddump -o -f /tmp/uboot_copy2.bin -s 0x140000 -l "$size" /dev/mtd1
 cmp /tmp/uboot_copy1.bin /mnt/sdcard/uboot.bin && echo "copy 1: OK"
 cmp /tmp/uboot_copy2.bin /mnt/sdcard/uboot.bin && echo "copy 2: OK"
 ```
+
+`wc -c` gives the file length: the image has no `stat` utility. The same result
+comes from `busybox stat -c %s /mnt/sdcard/uboot.bin` when the `stat` applet
+is built in.
 
 Expected: two lines, `copy 1: OK` and `copy 2: OK`. The `-o` key skips the OOB
 area: `nanddump` reads the data with on-die ECC correction, and it must match
