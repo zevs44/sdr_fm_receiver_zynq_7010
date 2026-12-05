@@ -4,8 +4,10 @@
 свежего OpenWrt. Что именно изменено относительно оригинала — в [`fork_changes.md`](fork_changes.md).
 
 **Что взято у автора без изменений:** проект Vivado (`vivado_2023.2/`), 19 пакетов
-автора из `packages/` (изменены четыре файла — см. `fork_changes.md`),
-README. Загрузчик и битстрим — из релиза автора. `nand_install` — идея автора
+автора из `packages/` (изменены девять файлов по версии upstream — см. `fork_changes.md`),
+README. Загрузчик — собственная сборка U-Boot 2026.10 в `bootloader/mainline/`
+(вариант по умолчанию); пара автора в `bootloader/author/` остаётся для восстановления.
+Битстрим — из релиза автора. `nand_install` — идея автора
 (его второй проект `Antminer_S9_OpenWRT`), наш пакет её развивает.
 
 Справочные материалы по плате и дизайну — в [`docs/`](docs/README.md): аудиопотоки,
@@ -13,9 +15,9 @@ README. Загрузчик и битстрим — из релиза автор�
 
 ## Что получается на выходе
 
-`openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz` —
-образ для SD-карты. Имя задаёт OpenWrt; конвейер добавляет к нему семь знаков
-коммита, чтобы файл сопоставлялся с прогоном.
+`openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<вариант>-<хеш>.img.gz` —
+образ для SD-карты. Имя формирует OpenWrt; конвейер добавляет вариант загрузчика
+и семь знаков коммита, чтобы файл сопоставлялся с прогоном.
 
 | Раздел | Содержимое |
 |---|---|
@@ -30,12 +32,12 @@ README. Загрузчик и битстрим — из релиза автор�
 
 ```bash
 lsblk                                   # найти карту, проверить /dev/sdX
-gunzip -c openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+gunzip -c openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<вариант>-<хеш>.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 sync
 ```
 
 `dd` не распаковывает: `gunzip -c` распаковывает образ на лету в канал. Если сначала
-записать на карту сам `.gz`, карта не загрузится. Отдельный файл — `gunzip -k openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<хеш>.img.gz`.
+записать на карту сам `.gz`, карта не загрузится. Отдельный файл — `gunzip -k openwrt-zynq-generic-bitmain_zynq-antminer-s9-squashfs-sdcard-<вариант>-<хеш>.img.gz`.
 
 **Windows — Rufus** (<https://rufus.ie>, переносная версия):
 
@@ -132,20 +134,20 @@ Workflow `.github/workflows/01_build.yml` запускается:
 
 - вручную (`workflow_dispatch`, можно указать тег OpenWrt, пакет и параллельность);
 - при изменениях в `packages/`, `target_patches/`, `configs/`, `files/`,
-  `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`,
-  `.github/workflows/01_build.yml`.
+  `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`, `CHANGELOG.md`,
+  `release_notes.json`, `.github/workflows/01_build.yml`.
 
-Образ и итоговый `.config` выкладываются артефактом `sdcard-<тег>-<хеш>`;
-имя файла внутри тоже содержит хеш коммита (шаг `2.15 Tag image with commit`).
+Образ и итоговый `.config` выкладываются артефактом `sdcard-<вариант>-<тег>-<хеш>`;
+имя файла внутри тоже содержит вариант и хеш коммита (шаг `2.15 Tag image with commit`).
 `build.log`, `retry.log`, `.config`, `build-info.txt`, `patch-status.txt` и `openwrt/logs/`
-выкладываются артефактом `build-logs-<run_id>` — **всегда**, не только при падении:
+выкладываются артефактом `build-logs-<run_id>-<хеш>` — **всегда**, не только при падении:
 без успешного лога не с чем сравнивать.
 
 Сборка идёт как `make -k world`: при ошибке она не останавливается на первом
 пакете, а доводит проход и печатает **все** сломанные пакеты. Это экономит
 полный прогон (~1,5 ч) на каждый следующий дефект.
 
-`.github/workflows/85_watch_upstream.yml` раз в 6 часов проверяет новые стабильные релизы
+`.github/workflows/85_watch_upstream.yml` раз в сутки (04:00 UTC) проверяет новые стабильные релизы
 OpenWrt: если тег новее, чем в `.openwrt-version`, **сначала проверяет, что патч-слой на него
 ложится** (клон тега + `git apply --check` каждого патча), и только потом обновляет файл и
 запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
@@ -276,18 +278,21 @@ bash scripts/check_config.sh ./openwrt
 bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic
 ```
 
-`verify_image.sh` требует `sfdisk`, `mtools`, `dosfstools`, `squashfs-tools`;
-метку тома проверяет `blkid` (пакет `util-linux`).
+`verify_image.sh` требует `gzip`, `sha256sum`, `sfdisk` и `mtools`; проверки
+`squashfs-tools` (`unsquashfs`) и метки тома (`blkid`) выполняются, если инструмент
+установлен, иначе печатают `SKIP`.
 Отсутствие битстрима считается провалом: такой образ грузится, но PL остаётся
 пустым. Осознанно собрать образ без него: `ALLOW_MISSING_BITSTREAM=1`.
 
 ## Загрузчик
 
-`boot.bin`, `u-boot.img` и `uboot_env.bin` **не собираются**: они поставляются
-готовыми в `bootloader/author/` и копируются в образ; вариант выбирается
-переменной `BOOTLOADER`. U-Boot из OpenWrt 25.12 (версия
-2019.07) для этой платы не собирается — поддержка в upstream написана под
-U-Boot 2026.04, а FSBL для платы строится в Vitis, а не в OpenWrt.
+`boot.bin` и `uboot_env.bin` **не собираются**: пара автора поставляется готовой
+в `bootloader/author/`. Вариант `mainline` — собственная сборка U-Boot 2026.10:
+`boot.bin` и `u-boot.img` собирает `68_uboot_build.yml`, `uboot.bin` для NAND —
+копия `u-boot.img`. Вариант выбирается переменной `BOOTLOADER` или
+`vars.DEFAULT_BOOTLOADER` (по умолчанию `mainline`). U-Boot из OpenWrt 25.12
+(версия 2019.07) для этой платы не собирается — поддержка в upstream написана
+под U-Boot 2026.04, а FSBL для платы строится в Vitis, а не в OpenWrt.
 
 Поэтому пакет `uboot-zynq` в бэкпорте намеренно исключён. Подробности и
 контрольные суммы — [`bootloader/README.md`](bootloader/README.md).
@@ -384,7 +389,8 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | образ есть, но плата не грузится | нет `boot.bin`/`uEnv.txt` в FAT | проверить, что `apply.sh` отработал без ошибок |
 | `Verify config` завершился с ошибкой на `CONFIG_PACKAGE_*` | `defconfig` исключил пакет: нет в фидах или не разрешилась зависимость | смотреть шаг «Verify config», чинить зависимость пакета |
 | `Verify image` завершился с ошибкой | собрался, но образ неработоспособен | таблица `PASS/FAIL` в шаге; битстрим, kmod, дерево устройства |
-| сборка завершилась с ошибкой, но имени пакета нет | падение на установке пакетов или сборке образа | шаг `Build` печатает последние строки `build.log`; целиком — в артефакте `build-logs-<run_id>` |
+| сборка завершилась с ошибкой, но имени пакета нет | падение на установке пакетов или сборке образа | шаг `Build` печатает последние строки `build.log`; целиком — в артефакте `build-logs-<run_id>-<хеш>` |
 
-Логи сборки: `openwrt/logs/`; в CI они выкладываются артефактом `build-logs-<run_id>`
+Логи сборки: `openwrt/logs/`; в CI они выкладываются артефактом
+`build-logs-<run_id>-<хеш>`
 вместе с `build.log`, `.config`, `build-info.txt` и `patch-status.txt`.

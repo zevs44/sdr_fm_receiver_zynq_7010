@@ -34,7 +34,8 @@ which skips the checks that need the FPGA and NAND.
 On the first boot the image sets mode `777` on the directory and the script
 (`/etc/uci-defaults/91_board_scripts`). If the modes are missing, run
 `chmod 777 /myscripts /myscripts/run_diag_board.sh`. Your own files in the
-directory are left alone: the image adds only its `run_diag_board.sh`.
+directory are left alone: the image adds `run_diag_board.sh`,
+`run_b4_prereqs.sh` and `run_read_temperature.sh`.
 
 ## Checks at a glance
 
@@ -51,7 +52,7 @@ directory are left alone: the image adds only its `run_diag_board.sh`.
 | LEDs | `/sys/class/leds` has `s9:red:usr`, `s9:green:usr`, `s9:red:inner`; all three are off by default | the LEDs are controlled; the inner one is active low | `SKIP` |
 | Buzzer | `/sys/class/leds/s9:buzzer` exists | the piezo driver pin is declared and driven | `SKIP` |
 | XADC | iio device named `xadc` | the internal ADC is enabled, die temperature is readable | `SKIP` |
-| Buttons | the hardware description has `gpio-keys`; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | checked |
+| Buttons | the hardware description has `gpio-keys`; `gpio_button_hotplug` is loaded; `/etc/rc.button/vendor` is executable | `gpio-button-hotplug` delivers `reset` and `vendor` events and every press is logged to syslog and UART | `SKIP` |
 | LuCI commands | the wrapper is executable, every `luci.@command` entry starts with it, a self-test call reaches syslog | custom commands from the web interface are logged | yes (syslog part `SKIP`) |
 | Device tree | `mmc@e0100000` carries `cd-gpios` | card detection is configured | `SKIP` |
 | SD card | `/dev/mmcblk0` exists when a card is inserted | card detection works | `SKIP` |
@@ -70,7 +71,7 @@ directory are left alone: the image adds only its `run_diag_board.sh`.
 | Network | `/etc/antminer-mac` | a persistent MAC was created | yes |
 | Network | `network.lan.proto = dhcp` | the network configuration was applied | yes |
 | Services | `/www/cgi-bin/luci` and `uhttpd` | the web interface is reachable | `SKIP` for the service |
-| Services | `mympd` is running, port 8080 listens, `mpc status` answers | the myMPD web interface and MPD work | yes |
+| Services | `mympd` is running, port 8080 listens, `mpc status` answers | the myMPD web interface and MPD work | `SKIP` |
 | b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed | `SKIP` |
 
 ## Testing a new image on a card that was used before
@@ -288,9 +289,10 @@ typed in the console outside the wrapper are not logged by it.
 ## NAND install and boot from NAND
 
 The check above only verifies that writing is possible. The install is a separate
-step. It needs the image written to an SD card (`build.md`, "Writing to the card")
+step. It needs the image written to an SD card (`build.md`, «Запись на карту»)
 and the file `uboot.bin` in the FAT partition. The script refuses `--full` unless
-`boot.bin` contains the NAND driver (`OnDie ECC` marker).
+`boot.bin` contains the NAND driver (`OnDie ECC` in the author SPL or
+`Micron on-die ECC` in the mainline SPL).
 
 From the board console, booted from the SD card:
 

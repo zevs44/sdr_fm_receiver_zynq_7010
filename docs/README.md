@@ -40,11 +40,12 @@ hardware.
 ## Fork changes
 
 This fork is **the author's repository plus a build layer**. No file of the
-original is deleted: `vivado_2023.2/`, all 19 packages and the READMEs stay in
-place. Everything that needed no change is taken from the author as is — his
-build has been verified on the board.
+original is deleted: `vivado_2023.2/`, all 19 packages and the READMEs stay.
+`README.ru.md` is renamed to `README_ru.md` (name rule), and `README.md` gains
+a License section and a fixed link. Everything that needed no change is taken
+from the author as is — his build has been verified on the board.
 
-**Four files are changed** (necessary adaptations only):
+**Nine author files are changed** (necessary adaptations only):
 
 | File | Change | Why |
 |---|---|---|
@@ -54,8 +55,9 @@ build has been verified on the board.
 | `packages/luci-app-audiosrc/` (config, init script, rpcd, view) | default audio source `mympd` instead of `radio` | playback from myMPD is the main scenario on this board; the user's own choice is kept, only the initial value changes |
 
 **Added** (a build layer unrelated to the author's design): OpenWrt patches,
-configuration, CI, documentation, the prebuilt bootloader and bitstream from
-the author's release, and the `nand-install` package.
+configuration, CI, documentation, the author's bitstream, the project's own
+U-Boot 2026.10 (`bootloader/mainline/`, default) with the author pair kept for
+recovery, and the `nand-install` package.
 
 `nand_install` is the **author's idea**: a script from his second project
 `Antminer_S9_OpenWRT`. We kept the write order and extended it with signature

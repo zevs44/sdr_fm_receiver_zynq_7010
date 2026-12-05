@@ -47,9 +47,9 @@ nand_install --dry-run          # check the plan, nothing is written
 nand_install                    # asks for the word INSTALL
 ```
 
-From LuCI: *System → Commands* has two entries, `NAND: dry-run` and
-`NAND: install`. Run the dry-run first; the install entry works only within
-10 minutes after it.
+From LuCI: *System → Commands* has two entries, `NAND: dry-run (nothing
+written)` and `NAND: install (after dry-run)`. Run the dry-run first; the
+install entry works only within 10 minutes after it.
 
 ## Requirements
 
@@ -69,15 +69,17 @@ loaders are needed and how to recover. Action is required only if boot fails.
   installer writes the second. After `nand_install --full`, set the boot jumpers
   to NAND (`0 1 0 0`), remove the card and power on. If it fails, boot from the
   card again.
-- **SD and NAND use different bootloaders.** `u-boot.img` boots from the SD card,
-  `uboot.bin` boots from NAND. The installer writes `uboot.bin`; it carries the
-  NAND boot commands.
+- **Bootloader files.** The default mainline pair uses one SPL and one U-Boot
+  image: `uboot.bin` is a copy of `u-boot.img`. The author pair differs:
+  `u-boot.img` boots from the SD card, `uboot.bin` boots from NAND and carries
+  the NAND boot commands. The installer writes `uboot.bin`.
 - **NAND uses on-die ECC.** The hardware description sets
   `nand-ecc-mode = "on-die"`, `nand-on-flash-bbt` and the author's timings. If
   the kernel writes with hardware ECC, the board does not start: the red LED
   lights and there is no console output. The installer refuses `--full` unless
-  `boot.bin` contains the NAND driver (`OnDie ECC` marker); `--force` bypasses
-  the check for recovery.
+  `boot.bin` contains the NAND driver (`OnDie ECC` in the author SPL or
+  `Micron on-die ECC` in the mainline SPL); `--force` bypasses the check for
+  recovery.
 - The script does not create the partition table and does not change the
   hardware description.
 - It does not verify the filesystem after writing; that is done by the build

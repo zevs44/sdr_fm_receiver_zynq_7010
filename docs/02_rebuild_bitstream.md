@@ -40,7 +40,7 @@ JTAG adapter.
 
 | Item | Value |
 |---|---|
-| Vivado | **2026.1** (not 2026.1.1 — see below) |
+| Vivado | **2026.1** recommended (not 2026.1.1 — see below); the project was created with 2023.2.2, and `build.bat` calls that version — edit its path to the installed one |
 | Disk | 50 GB free before installation |
 | Installed size | ~30 GB with a minimal component set |
 | OS | Windows 10/11 (x86-64) |
@@ -86,8 +86,10 @@ empty result means the device family was not installed; rerun the installer in
 
 ## 5. Opening the project
 
-The project is in `vivado_2023.2/`. Vivado 2026.1 opens it after an automatic
-upgrade.
+The project is in `vivado_2023.2/`; it was created with Vivado 2023.2.2. Vivado
+2026.1 opens and upgrades it. The batch helper `build.bat` calls
+`D:\Xilinx\Vivado\2023.2\bin\vivado.bat`: replace that path with the installed
+version before running it.
 
 Known issue: `build_project.tcl` sets a `board_part` that is distributed only with
 the vendor's own package. If that property makes project generation fail, remove
@@ -123,7 +125,7 @@ launch_runs impl_1 -to_step write_bitstream -jobs 4
 wait_on_run impl_1
 ```
 
-Result: `vivado_2023.2/sdr_fm_receiver.runs/impl_1/design_1_wrapper.bit`.
+Result: `vivado_2023.2/sdr_fm_receiver/sdr_fm_receiver.runs/impl_1/design_1_wrapper.bit`.
 
 Checks:
 
