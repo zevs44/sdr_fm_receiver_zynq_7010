@@ -11,7 +11,7 @@ Reference material for this board and this design. Everything here describes the
 | [02_rebuild_bitstream_ru.md](02_rebuild_bitstream_ru.md) | Русский | то же на русском |
 | [03_nand_install.md](03_nand_install.md) | English | writing OpenWrt from the SD card into NAND: safety model, usage, limits |
 | [03_nand_install_ru.md](03_nand_install_ru.md) | Русский | то же на русском |
-| [04_board_check.md](04_board_check.md) | English | board diagnostics: `/myscripts`, `run-diag-board.sh`, launch over UART, SSH and LuCI, log transfer, QEMU profile |
+| [04_board_check.md](04_board_check.md) | English | board diagnostics: `/myscripts`, `run_diag_board.sh`, launch over UART, SSH and LuCI, log transfer, QEMU profile |
 | [04_board_check_ru.md](04_board_check_ru.md) | Русский | то же на русском |
 | [05_board_peripherals.md](05_board_peripherals.md) | English | board peripherals: what is populated, PS LEDs, buttons, buzzer footprint, XADC, fans, SD card switches |
 | [05_board_peripherals_ru.md](05_board_peripherals_ru.md) | Русский | то же на русском |

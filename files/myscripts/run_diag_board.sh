@@ -1,13 +1,13 @@
 #!/bin/sh
 #
-# run-diag-board.sh — диагностика платы Antminer S9 (Zynq-7010) и её образа OpenWrt.
+# run_diag_board.sh — диагностика платы Antminer S9 (Zynq-7010) и её образа OpenWrt.
 #
 # Один и тот же скрипт работает на плате и в QEMU во время сборки:
-#   run-diag-board.sh                     профиль board, параметры по умолчанию
-#   run-diag-board.sh --profile qemu      проверки, применимые без FPGA и NAND
-#   run-diag-board.sh --log /путь/файл    дублировать вывод в файл
-#   run-diag-board.sh --sound             добавить проверку воспроизведения
-#   run-diag-board.sh --full              добавить полные dmesg и logread
+#   run_diag_board.sh                     профиль board, параметры по умолчанию
+#   run_diag_board.sh --profile qemu      проверки, применимые без FPGA и NAND
+#   run_diag_board.sh --log /путь/файл    дублировать вывод в файл
+#   run_diag_board.sh --sound             добавить проверку воспроизведения
+#   run_diag_board.sh --full              добавить полные dmesg и logread
 #
 # Формат строки результата: «PASS|FAIL|SKIP  проверка: подробность».
 # Итог: «TOTAL pass=N fail=N skip=N» и «RESULT: PASS|FAIL».
@@ -20,16 +20,16 @@
 # журнала. Комментарии остаются на языке проекта.
 
 PROFILE=board
-LOG=/tmp/run-diag-board.log
+LOG=/tmp/run_diag_board.log
 SOUND=0
 FULL=0
 
 usage() {
 	cat <<EOF
-Usage: run-diag-board.sh [options]
+Usage: run_diag_board.sh [options]
 
   --profile board|qemu   board (default) runs every check; qemu skips FPGA and NAND
-  --log <file>           duplicate the output into a file (default /tmp/run-diag-board.log)
+  --log <file>           duplicate the output into a file (default /tmp/run_diag_board.log)
   --sound                add a 1 kHz playback check (about 5 seconds)
   --full                 add the full dmesg and logread
   -h, --help             this help
@@ -114,7 +114,7 @@ show() {
 DT=/sys/firmware/devicetree/base
 
 # ── Отметка запуска ──────────────────────────────────────────────────────
-emit "run-diag-board.sh: Antminer S9 board diagnostics"
+emit "run_diag_board.sh: Antminer S9 board diagnostics"
 emit "profile   : $PROFILE"
 emit "date      : $(date)"
 emit "hostname  : $(cat /proc/sys/kernel/hostname 2>/dev/null)"
@@ -176,26 +176,26 @@ if [ -d /myscripts ]; then
 else
 	fail "directory /myscripts is missing"
 fi
-if [ -x /myscripts/run-diag-board.sh ]; then
-	pass "script /myscripts/run-diag-board.sh is present"
-	perm=$(perm_of /myscripts/run-diag-board.sh)
+if [ -x /myscripts/run_diag_board.sh ]; then
+	pass "script /myscripts/run_diag_board.sh is present"
+	perm=$(perm_of /myscripts/run_diag_board.sh)
 	if [ "$perm" = "-rwxrwxrwx" ]; then
-		pass "script /myscripts/run-diag-board.sh has mode 777"
+		pass "script /myscripts/run_diag_board.sh has mode 777"
 	else
-		fail "script /myscripts/run-diag-board.sh has mode ${perm:-unknown} instead of -rwxrwxrwx"
+		fail "script /myscripts/run_diag_board.sh has mode ${perm:-unknown} instead of -rwxrwxrwx"
 	fi
 else
-	fail "script /myscripts/run-diag-board.sh is missing"
+	fail "script /myscripts/run_diag_board.sh is missing"
 fi
 # Оверлей на карте перекрывает /myscripts файлом прошлой установки.
 # На NAND /rom — пустой каталог, сравнение пропускается.
-if [ -f /rom/myscripts/run-diag-board.sh ]; then
-	here_sum=$(md5sum /myscripts/run-diag-board.sh 2>/dev/null | awk '{print $1}')
-	rom_sum=$(md5sum /rom/myscripts/run-diag-board.sh 2>/dev/null | awk '{print $1}')
+if [ -f /rom/myscripts/run_diag_board.sh ]; then
+	here_sum=$(md5sum /myscripts/run_diag_board.sh 2>/dev/null | awk '{print $1}')
+	rom_sum=$(md5sum /rom/myscripts/run_diag_board.sh 2>/dev/null | awk '{print $1}')
 	if [ -n "$here_sum" ] && [ "$here_sum" = "$rom_sum" ]; then
-		pass "overlay: /myscripts/run-diag-board.sh matches /rom"
+		pass "overlay: /myscripts/run_diag_board.sh matches /rom"
 	else
-		fail "overlay: /myscripts/run-diag-board.sh differs from /rom — boot the card and run firstboot -y"
+		fail "overlay: /myscripts/run_diag_board.sh differs from /rom — boot the card and run firstboot -y"
 	fi
 else
 	skip "overlay: no /rom copy of the script (NAND boot or clean image)"
@@ -421,7 +421,7 @@ else
 		if command -v speaker-test >/dev/null 2>&1; then
 			# Ширина слота I2S — 24 бита: S16_LE устройство отвергает.
 			# Формат выбирается по первому принятому; вердикт — по коду возврата.
-			attempt=/tmp/run-diag-speaker.log
+			attempt=/tmp/run_diag_speaker.log
 			: > "$attempt"
 			fmt=""
 			for cand in S32_LE S24_LE S16_LE; do
@@ -574,7 +574,7 @@ else
 fi
 # myMPD и MPD работают через звуковую карту FPGA: MPD открывает hw:0,0,
 # myMPD подключается к MPD. В QEMU карты нет, MPD завершается ошибкой,
-# поэтому проверка неприменима и даёт SKIP (D-openwrt-08), а не FAIL.
+# поэтому проверка неприменима и даёт SKIP (W-90), а не FAIL.
 # На плате службы запускаются и проверяются как обычно.
 if [ "$PROFILE" = "qemu" ]; then
 	skip "myMPD service: the ALSA card is not emulated in QEMU"

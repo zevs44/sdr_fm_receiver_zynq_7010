@@ -1,4 +1,4 @@
-# Board check: the `run-diag-board.sh` diagnostics script
+# Board check: the `run_diag_board.sh` diagnostics script
 
 The script collects the state of the Antminer S9 board (Zynq-7010) into a single
 log: the system, memory, the `/myscripts` directory, the hardware description
@@ -25,7 +25,7 @@ which skips the checks that need the FPGA and NAND.
 
 ## Requirements
 
-- The `/myscripts` directory and the `run-diag-board.sh` script are part of the
+- The `/myscripts` directory and the `run_diag_board.sh` script are part of the
   image.
 - For the LuCI launch — `luci-app-commands` (included in the image).
 - Root rights: the script reads `/proc/mtd`, runs `fw_printenv` and
@@ -33,8 +33,8 @@ which skips the checks that need the FPGA and NAND.
 
 On the first boot the image sets mode `777` on the directory and the script
 (`/etc/uci-defaults/91_board_scripts`). If the modes are missing, run
-`chmod 777 /myscripts /myscripts/run-diag-board.sh`. Your own files in the
-directory are left alone: the image adds only its `run-diag-board.sh`.
+`chmod 777 /myscripts /myscripts/run_diag_board.sh`. Your own files in the
+directory are left alone: the image adds only its `run_diag_board.sh`.
 
 ## Checks at a glance
 
@@ -44,7 +44,7 @@ directory are left alone: the image adds only its `run-diag-board.sh`.
 | System | the root filesystem is `squashfs` or `ubifs`; writes go to the `overlay` layer | read-only root, changes are kept in `overlay` | yes |
 | System | `MemTotal` in `/proc/meminfo` is at least 400 000 kB (about 390 MB) | a 512 MB or 1 GB board | yes |
 | `/myscripts` | directory exists, mode `777` | a user may write there | yes |
-| `/myscripts` | `run-diag-board.sh` present, mode `777` | the script ships in the image | yes |
+| `/myscripts` | `run_diag_board.sh` present, mode `777` | the script ships in the image | yes |
 | Device tree | nodes `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | the PL nodes are present | yes |
 | Device tree | six NAND partition labels | `boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs` | yes |
 | Device tree | no `earlyprintk` in `/proc/cmdline` | the kernel debug parameter is gone | yes |
@@ -77,7 +77,7 @@ directory are left alone: the image adds only its `run-diag-board.sh`.
 
 Writing a new image does not always remove the overlay — the layer of changes on
 top of the image. On this board it lives in the free space of the SD card. If an
-old `/myscripts/run-diag-board.sh` remains in the overlay, it hides the new copy,
+old `/myscripts/run_diag_board.sh` remains in the overlay, it hides the new copy,
 and the log mixes two builds.
 
 Clear the overlay before checking:
@@ -114,17 +114,17 @@ including `system.bit.gz`.
 ### Over UART
 
 ```sh
-/myscripts/run-diag-board.sh
+/myscripts/run_diag_board.sh
 ```
 
-The output goes to the console and to `/tmp/run-diag-board.log` at the same time.
+The output goes to the console and to `/tmp/run_diag_board.log` at the same time.
 A UART log (PuTTY, `All session output`) keeps the same text in full.
 
 ### Over SSH
 
 ```sh
-ssh root@<board-address> '/myscripts/run-diag-board.sh --log /tmp/run-diag-board.log'
-scp root@<board-address>:/tmp/run-diag-board.log ./run-diag-board.log
+ssh root@<board-address> '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
+scp root@<board-address>:/tmp/run_diag_board.log ./run_diag_board.log
 ```
 
 ### Over LuCI
@@ -139,7 +139,7 @@ first boot.
 |---|---|
 | `--profile board` | the default profile: every check |
 | `--profile qemu` | without FPGA and NAND: those groups report `SKIP` |
-| `--log <file>` | duplicate the output into a file; default `/tmp/run-diag-board.log` |
+| `--log <file>` | duplicate the output into a file; default `/tmp/run_diag_board.log` |
 | `--sound` | add a 1 kHz tone playback (about 5 seconds) |
 | `--full` | add the full `dmesg` and `logread` |
 | `-h`, `--help` | short help |
@@ -217,7 +217,7 @@ and reports as `vendor`.
    test board only.
 4. Press S2 briefly: expect `button vendor pressed/released`, then
    `ip-get: button released, renewing DHCP on lan` and `ip-get: address: <addr>`.
-5. If no `button` lines appear, `run-diag-board.sh` reports
+5. If no `button` lines appear, `run_diag_board.sh` reports
    `FAIL buttons: gpio-keys node is missing` or `FAIL buttons: ...00_log is
    missing`.
 
@@ -268,7 +268,7 @@ uci set luci.@command[0].command="/usr/libexec/antminer/run_logged 'MY: title' /
 uci commit luci
 ```
 
-**In the diagnostic.** `run-diag-board.sh` checks three things: the wrapper is
+**In the diagnostic.** `run_diag_board.sh` checks three things: the wrapper is
 executable, every `luci.@command` entry starts with it, and a self-test call
 (`run_logged diag-selftest /bin/true`) reaches syslog. The lines are:
 
@@ -321,7 +321,7 @@ it stays lit while the processor has not reached the console.
 - Over the network: `scp` from `/tmp` or from `/myscripts` when `--log` points
   there.
 - Through the SD card: `mkdir -p /mnt/sd && mount -t vfat /dev/mmcblk0p1 /mnt/sd`,
-  then `cp /tmp/run-diag-board.log /mnt/sd/` and `umount /mnt/sd`.
+  then `cp /tmp/run_diag_board.log /mnt/sd/` and `umount /mnt/sd`.
 - The UART log is the file the terminal writes; it holds the same output.
 
 ## Limits

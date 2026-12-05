@@ -103,15 +103,15 @@ U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-
   NAND `uboot_env` (`/dev/mtd3`) двумя копиями по 128 Кб, смещения `0x0` и
   `0x20000`. Без файла `uboot-envtools` (входит в `DEFAULT_PACKAGES` цели)
   печатает ошибки в журнал.
-- `files/myscripts/run-diag-board.sh` — диагностика платы в каталоге
+- `files/myscripts/run_diag_board.sh` — диагностика платы в каталоге
   `/myscripts`. Файлы кладутся в образ оверлеем `files/`; права `0777` на
   каталог и скрипты ставит uci-defaults при первой загрузке
-  (`91_board_scripts` перечисляет `run-diag-board.sh`, `check_b4_prereqs.sh`
-  и `run-read-temperature.sh`), в образе они не выставляются (разбор режимов
+  (`91_board_scripts` перечисляет `run_diag_board.sh`, `run_b4_prereqs.sh`
+  и `run_read_temperature.sh`), в образе они не выставляются (разбор режимов
   на сборке хрупок, а в рантайме права проверяет сама диагностика). Если
   uci-defaults не сработал — `chmod 777 /myscripts` на плате. Установка только
   добавляющая: файлы пользователя не удаляются.
-- `files/myscripts/run-read-temperature.sh` — температура кристалла из
+- `files/myscripts/run_read_temperature.sh` — температура кристалла из
   IIO-устройства `xadc`: читает `in_temp0_raw`, `in_temp0_offset` и
   `in_temp0_scale`, печатает `XADC: die temperature <значение> C`. Тот же
   расчёт, что в `docs/05_board_peripherals.md`; код возврата `1`, если
@@ -132,7 +132,7 @@ U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-
 | `scripts/check_packages.sh` | проверяет, что каждый пакет из `configs/required_packages.txt` есть в индексе фидов, — до `defconfig` |
 | `scripts/verify_image.sh` | проверяет образ: разделы, файлы FAT, сигнатуры, содержимое rootfs, узлы PL и разделы NAND в DTB, `/sbin/nand_install`, скрипты `/myscripts`, первичную настройку, `/etc/fw_env.config` |
 | `scripts/update_expected_artifacts.sh` | пересчитывает `scripts/expected_artifacts.sha256` по загрузчику, битстриму и `uEnv.txt`; убирает ручное обновление хешей |
-| `scripts/qemu_smoke.sh` | загружает образ в QEMU (`xilinx-zynq-a9`), ждёт init, затем через консоль запускает `/myscripts/run-diag-board.sh --profile qemu` и требует `RESULT: PASS` |
+| `scripts/qemu_smoke.sh` | загружает образ в QEMU (`xilinx-zynq-a9`), ждёт init, затем через консоль запускает `/myscripts/run_diag_board.sh --profile qemu` и требует `RESULT: PASS` |
 | `scripts/expected_artifacts.sha256` | контрольные суммы загрузчика, битстрима и `uEnv.txt` |
 
 ### 3.4 CI (GitHub Actions)
@@ -169,7 +169,7 @@ U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-
 | Hostname | `owrt-zynq7010-XXXX`, где `XXXX` — последние 4 шестнадцатеричных знака MAC |
 | Кнопка `ip_get` | `files/etc/rc.button/vendor`: короткое нажатие обновляет аренду DHCP на `lan` и пишет адрес в журнал. Имя файла — событие `vendor` (ключ `0x168`), метка узла `ip_get` остаётся справочной |
 | Логирование команд LuCI | `files/usr/libexec/antminer/run_logged` — служебная обёртка, пишет `luci-command: start/finish` в syslog и на UART; через неё идут и команды DIAG, и команды `nand_install` (`packages/nand-install/files/etc/uci-defaults/90-nand-install`). В `/myscripts` обёртка не живёт: это пользовательский каталог |
-| Скрипты `/myscripts` | `files/etc/uci-defaults/91_board_scripts` ставит `0777` каталогу и трём скриптам: `run-diag-board.sh`, `check_b4_prereqs.sh`, `run-read-temperature.sh`; чужие файлы не трогаются |
+| Скрипты `/myscripts` | `files/etc/uci-defaults/91_board_scripts` ставит `0777` каталогу и трём скриптам: `run_diag_board.sh`, `run_b4_prereqs.sh`, `run_read_temperature.sh`; чужие файлы не трогаются |
 | Список фидов APK | `files/etc/uci-defaults/95_antminer_feeds` убирает локальный фид `antminer` из репозиториев: его адрес `downloads.openwrt.org/.../antminer` не существует, и `apk update` завершался ошибкой |
 | Светодиоды PS | `files/etc/uci-defaults/98_antminer_leds` выключает все три индикатора (`s9:red:usr`, `s9:green:usr`, `s9:red:inner`, trigger `none`); включение — командой или через LuCI |
 | nano | `files/etc/nanorc`: `multibuffer`, `constantshow`, подсветка из `/usr/share/nano/*.nanorc`; нумерация строк выключена и включается `Alt+N` |
@@ -181,11 +181,11 @@ U-Boot 2025.01-OpenWrt читает `uEnv.txt` с FAT и грузит FIT; NAND-
 ### 3.7 Проверка в конвейере и обновление диагностики
 
 Шаг `03 qemu smoke` конвейера загружает собранный образ в QEMU и запускает
-`/myscripts/run-diag-board.sh` с профилем `qemu`. Шаг завершается ошибкой, если
+`/myscripts/run_diag_board.sh` с профилем `qemu`. Шаг завершается ошибкой, если
 в журнале нет `RESULT: PASS`; поэтому релиз берёт только образ, диагностика
 которого прошла целиком. Отдельного набора проверок для конвейера нет.
 
-Новая проверка добавляется в `files/myscripts/run-diag-board.sh` и в таблицу
+Новая проверка добавляется в `files/myscripts/run_diag_board.sh` и в таблицу
 `docs/04_board_check.md` (и его русскую копию). Скрипты каталога `/myscripts`
 имеют расширение `.sh` и права `777`. Проверки, применимые только к плате,
 в профиле `qemu` дают `SKIP`; иначе сборка будет завершаться ошибкой на каждом

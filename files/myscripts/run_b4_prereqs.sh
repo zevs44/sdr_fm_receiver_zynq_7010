@@ -1,5 +1,5 @@
 #!/bin/sh
-# check_b4_prereqs.sh — pre-install checks for b4 on OpenWrt.
+# run_b4_prereqs.sh — pre-install checks for b4 on OpenWrt.
 #
 # Run before the official installer:
 #   curl -fsSL https://raw.githubusercontent.com/DanielLavrushin/b4/main/install.sh | sh

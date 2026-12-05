@@ -1,4 +1,4 @@
-# Проверка платы: диагностический скрипт `run-diag-board.sh`
+# Проверка платы: диагностический скрипт `run_diag_board.sh`
 
 Скрипт собирает состояние платы Antminer S9 (Zynq-7010) в один журнал: систему,
 память, каталог `/myscripts`, описание оборудования (дерево устройства), радио,
@@ -25,15 +25,15 @@
 
 ## Что нужно
 
-- Каталог `/myscripts` и скрипт `run-diag-board.sh` входят в образ.
+- Каталог `/myscripts` и скрипт `run_diag_board.sh` входят в образ.
 - Для запуска через LuCI — пакет `luci-app-commands` (входит в образ).
 - Права root: скрипт читает `/proc/mtd`, `fw_printenv` и запускает
   `nand_install --dry-run`.
 
 При первой загрузке образ ставит права `777` на каталог и скрипт
 (`/etc/uci-defaults/91_board_scripts`). Если прав нет, выполните
-`chmod 777 /myscripts /myscripts/run-diag-board.sh`. Чужие файлы в каталоге
-не трогаются: образ добавляет только свой `run-diag-board.sh`.
+`chmod 777 /myscripts /myscripts/run_diag_board.sh`. Чужие файлы в каталоге
+не трогаются: образ добавляет только свой `run_diag_board.sh`.
 
 ## Обзор проверок
 
@@ -43,7 +43,7 @@
 | Система | корневая файловая система `squashfs` или `ubifs`; запись — в слой `overlay` | корень только для чтения, изменения сохраняются в `overlay` | да |
 | Система | `MemTotal` в `/proc/meminfo` не меньше 400 000 Кб (около 390 Мб) | плата на 512 Мб или 1 Гб | да |
 | `/myscripts` | каталог существует, права `777` | запись разрешена пользователю | да |
-| `/myscripts` | `run-diag-board.sh` на месте, права `777` | скрипт запускается из образа | да |
+| `/myscripts` | `run_diag_board.sh` на месте, права `777` | скрипт запускается из образа | да |
 | Дерево устройства | узлы `axi_i2s_adi@43c00000`, `fm-radio@43c60000`, `sound`, `audio_clock` | узлы PL на месте | да |
 | Дерево устройства | шесть меток разделов NAND в узле разметки | `boot`, `uboot`, `fpga`, `uboot_env`, `kernel`, `rootfs` | да |
 | Дерево устройства | в `/proc/cmdline` нет `earlyprintk` | параметр отладки ядра убран | да |
@@ -76,7 +76,7 @@
 
 Запись нового образа не всегда удаляет оверлей — слой изменений поверх образа.
 На этой плате он живёт в свободном месте SD-карты. Если в оверлее остался старый
-`/myscripts/run-diag-board.sh`, он перекрывает новый, и журнал смешивает две
+`/myscripts/run_diag_board.sh`, он перекрывает новый, и журнал смешивает две
 сборки.
 
 Перед проверкой очистите оверлей:
@@ -113,17 +113,17 @@ mtd list
 ### Через UART
 
 ```sh
-/myscripts/run-diag-board.sh
+/myscripts/run_diag_board.sh
 ```
 
-Вывод идёт в консоль и одновременно в `/tmp/run-diag-board.log`. Журнал UART
+Вывод идёт в консоль и одновременно в `/tmp/run_diag_board.log`. Журнал UART
 (PuTTY, `All session output`) сохраняет тот же текст целиком.
 
 ### Через SSH
 
 ```sh
-ssh root@<адрес-платы> '/myscripts/run-diag-board.sh --log /tmp/run-diag-board.log'
-scp root@<адрес-платы>:/tmp/run-diag-board.log ./run-diag-board.log
+ssh root@<адрес-платы> '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
+scp root@<адрес-платы>:/tmp/run_diag_board.log ./run_diag_board.log
 ```
 
 ### Через LuCI
@@ -137,7 +137,7 @@ sound`). Кнопки создаёт `/etc/uci-defaults/91_board_scripts` при
 |---|---|
 | `--profile board` | профиль по умолчанию: все проверки |
 | `--profile qemu` | без FPGA и NAND: проверки этих групп дают `SKIP` |
-| `--log <файл>` | дублировать вывод в файл; по умолчанию `/tmp/run-diag-board.log` |
+| `--log <файл>` | дублировать вывод в файл; по умолчанию `/tmp/run_diag_board.log` |
 | `--sound` | добавить воспроизведение тона 1 кГц (около 5 секунд) |
 | `--full` | добавить полные `dmesg` и `logread` |
 | `-h`, `--help` | краткая справка |
@@ -213,7 +213,7 @@ echo 0 > /sys/class/leds/s9:red:inner/brightness    # выключить
    на тестовой плате.
 4. Коротко нажать S2: ожидаются `button vendor pressed/released`, затем
    `ip-get: button released, renewing DHCP on lan` и `ip-get: address: <адрес>`.
-5. Если строк `button` нет, `run-diag-board.sh` сообщает
+5. Если строк `button` нет, `run_diag_board.sh` сообщает
    `FAIL buttons: gpio-keys node is missing` или `FAIL buttons: ...00_log is
    missing`.
 
@@ -263,7 +263,7 @@ uci set luci.@command[0].command="/usr/libexec/antminer/run_logged 'МОЯ: ко
 uci commit luci
 ```
 
-**В диагностике.** `run-diag-board.sh` проверяет три вещи: обёртка исполняемая,
+**В диагностике.** `run_diag_board.sh` проверяет три вещи: обёртка исполняемая,
 каждая запись `luci.@command` начинается с неё и самопроверка
 (`run_logged diag-selftest /bin/true`) доходит до syslog. Строки выглядят так:
 
@@ -316,7 +316,7 @@ PASS LuCI commands: wrapper writes to syslog
 
 - По сети: `scp` из `/tmp` или из `/myscripts`, если указан `--log`.
 - Через SD-карту: `mkdir -p /mnt/sd && mount -t vfat /dev/mmcblk0p1 /mnt/sd`,
-  затем `cp /tmp/run-diag-board.log /mnt/sd/` и `umount /mnt/sd`.
+  затем `cp /tmp/run_diag_board.log /mnt/sd/` и `umount /mnt/sd`.
 - Журнал UART — файл, который пишет терминал; он содержит тот же вывод.
 
 ## Ограничения

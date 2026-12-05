@@ -5,7 +5,7 @@ name: 66 manual qemu check
 # Нужна, когда проверки изменились, а образ пересобирать не требуется:
 # конвейер 01_build.yml не меняется, зависимости его шагов не затрагиваются.
 #
-# diag_from_tree=true подставляет files/myscripts/run-diag-board.sh из текущей
+# diag_from_tree=true подставляет files/myscripts/run_diag_board.sh из текущей
 # ветки в FAT-раздел готового образа. Так правка диагностики проверяется без
 # пересборки; упаковка скрипта в образ при этом не проверяется — её подтверждает
 # штатный 03 qemu smoke после сборки.
@@ -26,7 +26,7 @@ on:
         required: false
         default: "300"
       diag_from_tree:
-        description: "true = stage run-diag-board.sh from this branch into the image"
+        description: "true = stage run_diag_board.sh from this branch into the image"
         required: false
         default: "false"
 
@@ -86,7 +86,7 @@ jobs:
             exit 1
           fi
           if [ "$DIAG_FROM_TREE" = "true" ]; then
-            bash scripts/qemu_smoke.sh "$img" "$TIMEOUT" files/myscripts/run-diag-board.sh
+            bash scripts/qemu_smoke.sh "$img" "$TIMEOUT" files/myscripts/run_diag_board.sh
           else
             bash scripts/qemu_smoke.sh "$img" "$TIMEOUT"
           fi

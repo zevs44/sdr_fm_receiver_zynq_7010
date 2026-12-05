@@ -16,11 +16,11 @@
 [ -d /myscripts ] || mkdir -p /myscripts
 chmod 0777 /myscripts 2>/dev/null || true
 
-[ -f /myscripts/run-diag-board.sh ] || exit 0
-# Права 0777 — закон домена openwrt (D-openwrt-03): скрипты в /myscripts
+[ -f /myscripts/run_diag_board.sh ] || exit 0
+# Права 0777 — закон домена linux (D-linux-02): скрипты в /myscripts
 # исполняемые для всех. Список явный: чужие файлы каталога не трогаются
-# (установка только добавляющая, D-openwrt-02).
-for script in run-diag-board.sh check_b4_prereqs.sh run-read-temperature.sh; do
+# (установка только добавляющая, W-18).
+for script in run_diag_board.sh run_b4_prereqs.sh run_read_temperature.sh; do
 	[ -f "/myscripts/$script" ] || continue
 	chmod 0777 "/myscripts/$script" 2>/dev/null || true
 done
@@ -44,11 +44,11 @@ fi
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check'
-uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check' /myscripts/run-diag-board.sh --log /tmp/run-diag-board.log"
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check' /myscripts/run_diag_board.sh --log /tmp/run_diag_board.log"
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='DIAG: board check with sound'
-uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check with sound' /myscripts/run-diag-board.sh --sound --log /tmp/run-diag-board.log"
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check with sound' /myscripts/run_diag_board.sh --sound --log /tmp/run_diag_board.log"
 
 uci -q commit luci
 exit 0

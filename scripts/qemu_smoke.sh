@@ -5,7 +5,7 @@
 # Использование:
 #   bash scripts/qemu_smoke.sh <sdcard.img.gz> [таймаут-секунд] [скрипт-диагностики]
 #
-# Третий аргумент — необязательный путь к свежему run-diag-board.sh. Скрипт
+# Третий аргумент — необязательный путь к свежему run_diag_board.sh. Скрипт
 # кладётся в FAT-раздел готового образа и запускается оттуда: правку диагностики
 # можно проверить без пересборки. Проверяется логика скрипта, а не его упаковка
 # в образ; содержимое /myscripts при этом остаётся прежним.
@@ -80,7 +80,7 @@ dumpimage -l "$WORK/fit.itb"
 # как раздел /dev/mmcblk0p1; запуск идёт через sh, права не требуются.
 if [ -n "$DIAG" ]; then
   echo "== staging the diagnostics script into the FAT partition =="
-  mcopy -o -i "$WORK/disk.img@@$fat_off" "$DIAG" ::run-diag-board.sh
+  mcopy -o -i "$WORK/disk.img@@$fat_off" "$DIAG" ::run_diag_board.sh
 fi
 
 echo "== extracting the kernel and DTB =="
@@ -213,11 +213,11 @@ if [ "$booted" -eq 1 ]; then
   if [ -n "$DIAG" ]; then
     echo "== running the staged diagnostics script (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/run-diag-board.sh ]; then sh /boot/run-diag-board.sh --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/run-diag-board.sh --profile qemu; fi\n' >&3
+    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/run_diag_board.sh ]; then sh /boot/run_diag_board.sh --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/run_diag_board.sh --profile qemu; fi\n' >&3
   else
-    echo "== running /myscripts/run-diag-board.sh (qemu profile) =="
+    echo "== running /myscripts/run_diag_board.sh (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run-diag-board.sh --profile qemu\n' >&3
+    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run_diag_board.sh --profile qemu\n' >&3
   fi
   wait_log 'RESULT: (PASS|FAIL)' 180 || true
 fi

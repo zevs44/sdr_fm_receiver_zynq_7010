@@ -322,11 +322,11 @@ if [ -n "$rootfs_off" ]; then
       check_in_rootfs "etc/uci-defaults/91_board_scripts"
       check_in_rootfs "etc/uci-defaults/95_antminer_feeds"
       check_in_rootfs "etc/uci-defaults/98_antminer_leds"
-      check_in_rootfs "myscripts/run-diag-board.sh"
-      check_in_rootfs "myscripts/run-read-temperature.sh"
+      check_in_rootfs "myscripts/run_diag_board.sh"
+      check_in_rootfs "myscripts/run_read_temperature.sh"
       # Права на /myscripts в образе не проверяются: их ставит uci-defaults
       # при первой загрузке (91_board_scripts), а в рантайме — сама диагностика
-      # (run-diag-board.sh) и шаг 03 qemu smoke. Разбор режимов в squashfs
+      # (run_diag_board.sh) и шаг 03 qemu smoke. Разбор режимов в squashfs
       # зависел от версии unsquashfs и от формата листинга — источник ложных FAIL.
       check_in_rootfs "usr/libexec/rpcd/fmradio"
       check_in_rootfs "etc/init.d/fmradio"
@@ -338,7 +338,7 @@ if [ -n "$rootfs_off" ]; then
       # Драйвер индикаторов отдельным модулем не проверяется: CONFIG_LEDS_GPIO
       # в конфиге цели zynq стоит как `=y`, то есть вкомпилирован в ядро, а не
       # собран в leds-gpio.ko. Наличие записи в /sys/class/leds проверяет
-      # run-diag-board.sh на плате; здесь достаточно узлов DTB выше.
+      # run_diag_board.sh на плате; здесь достаточно узлов DTB выше.
       # Раздатчик событий кнопок: файл rc.button называется по имени события
       # из карты linux,code (0x168 KEY_VENDOR -> vendor), label не участвует.
       if grep -qE "/lib/modules/[^/]+/gpio-button-hotplug\.ko$" "$TMP/rootfs.list"; then

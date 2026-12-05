@@ -54,7 +54,7 @@ jobs:
           echo "rootfs offset bytes: $off"
           unsquashfs -ll -o "$off" disk.img > listing.txt 2>/dev/null
           echo "== myscripts lines =="
-          grep -E 'myscripts|run-diag' listing.txt || echo "no lines"
+          grep -E 'myscripts|run_diag' listing.txt || echo "no lines"
           echo "== listing head =="
           head -5 listing.txt
           echo "== init script modes for comparison =="
