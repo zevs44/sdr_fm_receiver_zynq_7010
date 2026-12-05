@@ -90,10 +90,12 @@ jobs:
             echo "ERROR: run $run_id has no sdcard-* artifact" >&2
             exit 1
           fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
           # Сокращённый коммит сборки: его несёт имя журнала (W-79).
-          echo "head_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
+          {
+            echo "run_id=$run_id"
+            echo "sha=$sha"
+            echo "head_sha=${sha:0:7}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: 21.2 Checkout the built commit
         if: steps.run.outputs.skip != 'true'

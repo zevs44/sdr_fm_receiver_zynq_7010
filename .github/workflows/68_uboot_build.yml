@@ -53,11 +53,13 @@ jobs:
           . 08_uboot_src/config/uboot.env
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
           commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-          printf 'short=%s\n' "${commit:0:7}" >> "$GITHUB_OUTPUT"
           # Артефакты пары относятся к коммиту U-Boot; то же значение под
           # именем head_sha — так его ищет проверка W-79.
-          printf 'head_sha=%s\n' "${commit:0:7}" >> "$GITHUB_OUTPUT"
+          {
+            printf 'version=%s\n' "$version"
+            printf 'short=%s\n' "${commit:0:7}"
+            printf 'head_sha=%s\n' "${commit:0:7}"
+          } >> "$GITHUB_OUTPUT"
           printf 'U-Boot %s (%s)\n' "$version" "$commit"
 
       - name: 1.3 Install the cross toolchain
