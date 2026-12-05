@@ -20,6 +20,7 @@ which skips the checks that need the FPGA and NAND.
 - [Checking buttons S1 and S2](#checking-buttons-s1-and-s2)
 - [Logging of custom commands](#logging-of-custom-commands)
 - [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
+- [Checking the second bootloader copy](#checking-the-second-bootloader-copy)
 - [Transferring the log](#transferring-the-log)
 - [Limits](#limits)
 
@@ -317,6 +318,29 @@ Then:
 The installer writes the NAND bootloader `uboot.bin`; `u-boot.img` is used only
 for booting from the SD card. A steady red LED does not show the failing stage:
 it stays lit while the processor has not reached the console.
+
+## Checking the second bootloader copy
+
+The installer writes the bootloader twice: the main copy at the start of the
+`uboot` partition (`/dev/mtd1`), the backup at offset `0x140000`. The install
+confirms its own read-back; an independent check compares the read data with
+the file on the card.
+
+Run it from the SD boot session: the card is mounted at `/mnt/sdcard` and
+`uboot.bin` is on its FAT partition.
+
+```sh
+size=$(stat -c %s /mnt/sdcard/uboot.bin)
+nanddump -o -f /tmp/uboot_copy1.bin -s 0 -l "$size" /dev/mtd1
+nanddump -o -f /tmp/uboot_copy2.bin -s 0x140000 -l "$size" /dev/mtd1
+cmp /tmp/uboot_copy1.bin /mnt/sdcard/uboot.bin && echo "copy 1: OK"
+cmp /tmp/uboot_copy2.bin /mnt/sdcard/uboot.bin && echo "copy 2: OK"
+```
+
+Expected: two lines, `copy 1: OK` and `copy 2: OK`. The `-o` key skips the OOB
+area: `nanddump` reads the data with on-die ECC correction, and it must match
+the file byte for byte. If `cmp` did not print `OK`, the copy differs: repeat
+`nand_install --yes` and check the install log.
 
 ## Transferring the log
 
