@@ -4,7 +4,7 @@
 (W-59); машинный блок артефактов подставляет конвейер по маркеру
 `<!-- release-artifacts -->`. Языки и происхождение — `release_notes.json`.
 
-## v1.0.1 — 2026-12-03
+## v1.0.1 — 2026-12-05
 
 ### OpenWrt для Antminer S9, v1.0.1 (Русский)
 
@@ -14,13 +14,16 @@
 
 Первый публичный выпуск. OpenWrt 25.12.6 не содержит поддержки этой платы:
 образ собирается из бэкпорта платы, пакетов автора прошивки и слоя сборки форка.
-Плата загружается с карты microSD или из внутренней флеш-памяти NAND; диагностика,
-установка системы, кнопки, датчик температуры и карта на ходу входят в образ.
-Сборка и проверка образа выполняются автоматически в GitHub Actions.
+Образ использует собственный загрузчик U-Boot 2026.10 (mainline): он загружается
+с карты microSD и из внутренней флеш-памяти NAND. Плата загружается с карты
+microSD или из NAND; диагностика, установка системы, кнопки, датчик температуры
+и карта на ходу входят в образ. Сборка и проверка образа выполняются
+автоматически в GitHub Actions.
 
 #### Ключевые изменения
 
 - Поддержка платы Antminer S9 в OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
+- Собственный загрузчик U-Boot 2026.10 (mainline): загрузка с microSD и из NAND.
 - 19 пакетов автора прошивки собраны под `apk`; добавлены `jq` и модули ядра.
 - Установка системы во внутреннюю NAND с проверкой каждой записанной секции.
 - Диагностика платы одним скриптом с итогом `RESULT: PASS` или `RESULT: FAIL`.
@@ -37,13 +40,15 @@
 
 - Поддержка платы в OpenWrt 25.12.6: Ethernet, NAND, microSD, консоль UART
   и светодиоды.
+- Собственный загрузчик U-Boot 2026.10 (mainline): пара загрузчика собирается
+  из исходников и позволяет загружаться с карты microSD и из NAND.
 - 19 пакетов автора прошивки собраны под `apk`, менеджер пакетов OpenWrt 25.12;
   добавлены `jq`, `kmod-inet-diag` и `kmod-tun`. Полный состав — `fork_changes.md`.
 - `nand_install` — установка системы во внутреннюю NAND с пробным запуском
   и проверкой каждой записанной секции чтением.
-- `/myscripts/run-diag-board.sh` — диагностика платы одним скриптом с итогом
+- `/myscripts/run_diag_board.sh` — диагностика платы одним скриптом с итогом
   `RESULT: PASS` или `RESULT: FAIL`.
-- `/myscripts/run-read-temperature.sh` — температура кристалла из встроенного
+- `/myscripts/run_read_temperature.sh` — температура кристалла из встроенного
   АЦП XADC.
 - Кнопка S1 — перезагрузка и вход в режим восстановления failsafe; кнопка S2 —
   повторная аренда DHCP.
@@ -67,9 +72,11 @@
 - Кнопки FM-радио и FM-передатчика в LuCI работают: в ядре включён `/dev/mem`,
   через который `fmtx` и `fm_radio` пишут в регистры PL.
 - Диагностика предупреждает, если оверлей на карте перекрывает
-  `/myscripts/run-diag-board.sh` копией прошлой установки.
+  `/myscripts/run_diag_board.sh` копией прошлой установки.
 - Установщик больше не печатает `tr: write error` при проверке сигнатуры
   загрузчика.
+- Установка в NAND проверяет каждую секцию по строке `Success` и пишет вторую
+  копию загрузчика по явному смещению: чтение возвращает записанные данные.
 
 ##### Удалено
 
@@ -102,15 +109,16 @@
 
 - Сборка и проверки образа в конвейере.
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
-- На реальной плате: загрузка с карты и из NAND, диагностика, установка в NAND,
-  кнопки и их события в UART, карта на ходу, температура.
+- На реальной плате: загрузка с карты и из NAND собственным загрузчиком,
+  диагностика `46/0/2` с карты и `43/0/5` из NAND, установка в NAND
+  (37 с, запись проверена чтением), кнопки и их события в UART, карта на ходу,
+  температура, воспроизведение звука.
 
 **Не проверено**
 
-- Собственный битстрим FPGA и звук на PCM5102: образ использует штатный битстрим
-  автора.
-- Воспроизведение звука на поддерживаемом формате: исправленная проверка
-  на плате ещё не прогонялась.
+- Собственный битстрим FPGA: образ использует штатный битстрим автора.
+- Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
+  на устройстве ALSA.
 
 #### Лицензия
 
@@ -122,7 +130,8 @@
 #### Происхождение
 
 Форк репозитория автора: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
-Загрузчик и битстрим взяты из релиза автора. Исходный проект не имеет лицензии
+Битстрим взят из релиза автора; загрузчик — собственная сборка U-Boot 2026.10
+(mainline). Исходный проект не имеет лицензии
 (UNLICENSED): автор сохраняет все права, права на использование, изменение
 и распространение его кода не предоставлены. Этот репозиторий также не
 предоставляет лицензии; исключение — сторонние компоненты, которые
@@ -149,13 +158,16 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 The first public release. OpenWrt 25.12.6 does not support this board: the image
 is built from a board backport, the firmware author's packages and this fork's
-build layer. The board boots from a microSD card or from the internal NAND flash;
-diagnostics, installation, buttons, the temperature sensor and card hot-plug are
-part of the image. The image is built and checked automatically in GitHub Actions.
+build layer. The image uses its own U-Boot 2026.10 (mainline) bootloader, which
+boots from a microSD card and from the internal NAND flash. The board boots from
+a microSD card or from NAND; diagnostics, installation, buttons, the temperature
+sensor and card hot-plug are part of the image. The image is built and checked
+automatically in GitHub Actions.
 
 #### Key changes
 
 - Antminer S9 board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
+- The project's own U-Boot 2026.10 (mainline): boots from microSD and from NAND.
 - The author's 19 packages built with `apk`; `jq` and kernel modules are added.
 - NAND installation with read-back verification of every written section.
 - One-script board diagnostics with `RESULT: PASS` or `RESULT: FAIL`.
@@ -171,13 +183,15 @@ part of the image. The image is built and checked automatically in GitHub Action
 ##### Added
 
 - Board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART console and LEDs.
+- The project's own U-Boot 2026.10 (mainline): the bootloader pair is built from
+  source and boots from a microSD card and from NAND.
 - The author's 19 packages built with `apk`, the OpenWrt 25.12 package manager;
   `jq`, `kmod-inet-diag` and `kmod-tun` are added. The full list is in `fork_changes.md`.
 - `nand_install` — installs the system to the internal NAND with a dry run and
   read-back verification of every written section.
-- `/myscripts/run-diag-board.sh` — one-script board diagnostics with a
+- `/myscripts/run_diag_board.sh` — one-script board diagnostics with a
   `RESULT: PASS` or `RESULT: FAIL` verdict.
-- `/myscripts/run-read-temperature.sh` — XADC die temperature.
+- `/myscripts/run_read_temperature.sh` — XADC die temperature.
 - Button S1 — reboot and failsafe recovery mode; button S2 — DHCP lease renewal.
 - LuCI commands and button events are written to the log and the UART.
 - The `openssh-sftp-server` package: SFTP works through `dropbear`, which
@@ -199,9 +213,11 @@ part of the image. The image is built and checked automatically in GitHub Action
 - The FM radio and FM transmitter buttons in LuCI work: the kernel now provides
   `/dev/mem`, which `fmtx` and `fm_radio` use to write the PL registers.
 - Diagnostics warn when the card overlay shadows
-  `/myscripts/run-diag-board.sh` with a copy from an earlier installation.
+  `/myscripts/run_diag_board.sh` with a copy from an earlier installation.
 - The installer no longer prints `tr: write error` while checking the
   bootloader signature.
+- NAND installation checks every section by the `Success` line and writes the
+  second bootloader copy at an explicit offset: read-back returns the written data.
 
 ##### Removed
 
@@ -234,15 +250,16 @@ JP3 in 0. NAND installation —
 
 - The image build and checks in the pipeline.
 - A QEMU boot with diagnostics: `RESULT: PASS`.
-- On the real board: boot from the card and from NAND, diagnostics, NAND
-  installation, buttons and their UART events, card hot-plug and temperature.
+- On the real board: boot from the card and from NAND with the project's own
+  bootloader, diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND
+  installation (37 s, write verified by read-back), buttons and their UART
+  events, card hot-plug, temperature and sound playback.
 
 **Not checked**
 
-- The project's own FPGA bitstream and sound on the PCM5102: the image uses the
-  author's stock bitstream.
-- Sound playback in a supported format: the fixed check has not run on the board
-  yet.
+- The project's own FPGA bitstream: the image uses the author's stock bitstream.
+- Sound on the PCM5102 analog output: the check covers playback on the ALSA
+  device only.
 
 #### License
 
@@ -254,7 +271,8 @@ Linux kernel), see `LICENSE`.
 #### Origin
 
 A fork of the author's repository: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
-The bootloader and the bitstream come from the author's release. The upstream
+The bitstream comes from the author's release; the bootloader is the project's
+own build of U-Boot 2026.10 (mainline). The upstream
 project has no license (UNLICENSED): the author reserves all rights and grants no
 right to use, modify or distribute its code. This repository also grants no
 license; third-party components keep their own licenses (OpenWrt, the Linux

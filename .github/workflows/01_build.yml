@@ -1,7 +1,7 @@
 name: 01 build
 # Вариант загрузчика виден в заголовке прогона: ручной запуск задаёт его
 # входом, push-сборка берёт репозиторную переменную.
-run-name: 01 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
+run-name: 01 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
 
 # Единый конвейер: 01 lint → 02 build → 03 qemu smoke → 04 release.
 # Каждая джоба — шаг конвейера, сбои видны по номеру в списке прогона.
@@ -27,8 +27,8 @@ on:
       bootloader:
         description: "Bootloader variant for the image"
         type: choice
-        options: [author, mainline]
-        default: author
+        options: [mainline, author]
+        default: mainline
       # — шаг 04: релиз —
       tag:
         description: "Step 04: release tag (for example v1.1.0); empty = the tag from the push"
@@ -64,8 +64,8 @@ concurrency:
   # образа; новая постановка того же варианта встанет в очередь. На ветках
   # отмена безопасна. Прогон по тегу не отменяем никогда: это публикация релиза.
   # Вариант загрузчика входит в группу (W-26, W-68): author и mainline
-  # собираются одновременно, и ручной mainline не вытесняется пушем author.
-  group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
+  # собираются одновременно, и ручной author не вытесняется пушем mainline.
+  group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
@@ -84,8 +84,8 @@ env:
   SUBTARGET: generic
   ARTIFACT_PREFIX: sdcard
   # Вариант по умолчанию для push-сборок: репозиторная переменная
-  # DEFAULT_BOOTLOADER (Q91–Q92); если не задана — author.
-  DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'author' }}
+  # DEFAULT_BOOTLOADER (Q91–Q92); если не задана — mainline.
+  DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'mainline' }}
   # Машина QEMU закреплена: смена имени или удаление машины в новом QEMU
   # ломает 03 qemu smoke. Проверка — шаг 3.2; образ раннера закреплён ниже.
   QEMU_MACHINE: xilinx-zynq-a9
@@ -98,7 +98,7 @@ env:
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v3.41.0
+  STANDARDS_REF: v3.45.1
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
