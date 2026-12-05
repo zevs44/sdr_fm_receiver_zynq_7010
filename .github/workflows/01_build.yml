@@ -98,7 +98,7 @@ env:
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v3.38.0
+  STANDARDS_REF: v3.41.0
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -156,9 +156,9 @@ jobs:
           /tmp/actionlint -color
 
       # Канон читается в CI токеном STANDARDS_TOKEN: репозиторий правил
-      # приватный. Проверяются тексты, имена, ссылки, сообщения скриптов
-      # и документация; check_workflows ждёт исправления ошибки Канона #123
-      # (имя задачи читается как имя артефакта, W-79) и вернётся в шаг после неё.
+      # приватный. Проверяются тексты, имена, ссылки, сообщения скриптов,
+      # документация и структура workflow. check_workflows вернулся после
+      # исправления ошибки Канона #123 в v3.39.0 (W-79, имя артефакта).
       - name: 1.6 Canon checks
         env:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
@@ -169,6 +169,7 @@ jobs:
           node .standards/scripts/check_refs.js .
           node .standards/scripts/check_scripts.js .
           node .standards/scripts/check_docs.js .
+          node .standards/scripts/check_workflows.js .
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
@@ -471,7 +472,6 @@ jobs:
           set -euo pipefail
           short="${GITHUB_SHA::7}"
           variant="${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}"
-          echo "SHORT_SHA=$short" >> "$GITHUB_ENV"
           tagged=0
           for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
             [ -f "$f" ] || continue
@@ -579,7 +579,7 @@ jobs:
         if: success() && inputs.package == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.ARTIFACT_PREFIX }}-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.tag.outputs.value }}-${{ env.SHORT_SHA }}
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.tag.outputs.value }}-${{ steps.tag.outputs.head_sha }}
           path: |
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.img.gz
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.manifest

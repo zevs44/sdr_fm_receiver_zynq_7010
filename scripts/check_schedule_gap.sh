@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#
+# check_schedule_gap.sh — проверка пропуска запуска по расписанию (W-49).
+#
+# Использование:
+#   bash scripts/check_schedule_gap.sh <файл-workflow> <предел-часов>
+#
+# Сравнивается время последнего прогона события `schedule` с текущим моментом.
+# Ручные прогоны не участвуют: они не маскируют пропуск. Превышение предела —
+# код 1 и строка `GAP:`; сообщение о падении открывает шаг `9.1`.
+#
+# Требует GH_TOKEN и GITHUB_REPOSITORY (есть в Actions по умолчанию).
+# Сообщения консоли — на английском: журнал шага читают в конвейере.
+
+set -euo pipefail
+
+WORKFLOW="${1:?usage: check_schedule_gap.sh <workflow-file> <max-gap-hours>}"
+MAX_GAP="${2:?usage: check_schedule_gap.sh <workflow-file> <max-gap-hours>}"
+REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
+RUN_ID="${GITHUB_RUN_ID:-0}"
+
+command -v gh >/dev/null 2>&1 || {
+  echo "ERROR: gh is not installed" >&2
+  exit 2
+}
+
+if ! runs="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?event=schedule&per_page=20" \
+  --jq '.workflow_runs[] | [.id, .created_at] | @tsv')"; then
+  echo "ERROR: cannot read schedule runs of $WORKFLOW" >&2
+  exit 2
+fi
+
+last=""
+while IFS=$'\t' read -r id created; do
+  [ -n "$id" ] || continue
+  if [ "$id" = "$RUN_ID" ]; then
+    continue
+  fi
+  last="$created"
+  break
+done <<< "$runs"
+
+if [ -z "$last" ]; then
+  echo "SCHEDULE: no previous schedule run of $WORKFLOW"
+  exit 0
+fi
+
+last_epoch="$(date -u -d "$last" +%s)"
+now_epoch="$(date -u +%s)"
+gap_h=$(( (now_epoch - last_epoch) / 3600 ))
+
+echo "SCHEDULE: last schedule run of $WORKFLOW at $last (${gap_h}h ago, limit ${MAX_GAP}h)"
+if [ "$gap_h" -gt "$MAX_GAP" ]; then
+  echo "GAP: schedule run of $WORKFLOW is overdue by $((gap_h - MAX_GAP))h (W-49)"
+  exit 1
+fi
+
+echo "SCHEDULE: OK"

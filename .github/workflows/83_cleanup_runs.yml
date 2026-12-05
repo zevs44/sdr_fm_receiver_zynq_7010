@@ -135,6 +135,28 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # Пропуск запуска по расписанию — повод для сообщения (W-49): сравнивается
+      # время последнего прогона события `schedule`; ручной запуск его не маскирует.
+      # Предел — 24 ч интервала плюс 6 ч допуска на задержку площадки.
+      - name: 1.3 Check schedule gap
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          reason="$(bash scripts/check_schedule_gap.sh 83_cleanup_runs.yml 30)"
+          status=$?
+          set -e
+          echo "$reason"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo "GAP_REASON<<EOF"
+              echo "$reason"
+              echo "EOF"
+            } >> "$GITHUB_ENV"
+            exit "$status"
+          fi
+
       - name: 2.1 read releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,6 +293,11 @@ jobs:
           title="Cleanup runs failed"
           existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -n "${GAP_REASON:-}" ]; then
+            body="$body
+
+$GAP_REASON"
+          fi
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else
