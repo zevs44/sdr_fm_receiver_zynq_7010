@@ -42,7 +42,7 @@ static int atln_spl_block_isbad(u32 block)
 		if (ret)
 			return ret;
 		if (marker != 0xff) {
-			printf("AtlANTian SPL NAND: factory-bad block at 0x%08x\n", block);
+			printf("SPL NAND: factory-bad block at 0x%08x\n", block);
 			return 1;
 		}
 	}
@@ -93,7 +93,7 @@ static int atln_spl_slot_bounds(u32 offs, u32 *base, u32 *end)
 		return 0;
 	}
 #endif
-	printf("AtlANTian SPL NAND: read outside U-Boot slots: 0x%08x\n", offs);
+	printf("SPL NAND: read outside U-Boot slots: 0x%08x\n", offs);
 	return -EINVAL;
 }
 
@@ -151,7 +151,7 @@ int nand_spl_load_image(uint32_t offs, unsigned int size, void *dst)
 		unsigned int chunk = size - done;
 
 		if (phys >= end) {
-			printf("AtlANTian SPL NAND: U-Boot slot exhausted by bad blocks\n");
+			printf("SPL NAND: U-Boot slot exhausted by bad blocks\n");
 			return -ENOSPC;
 		}
 		if (phys == block) {
@@ -176,7 +176,7 @@ int nand_spl_load_image(uint32_t offs, unsigned int size, void *dst)
 			return -ENOSPC;
 		ret = atln_spl_read_slice(phys, chunk, out + done);
 		if (ret) {
-			printf("AtlANTian SPL NAND: read failed at 0x%08x: %d\n", phys, ret);
+			printf("SPL NAND: read failed at 0x%08x: %d\n", phys, ret);
 			return ret;
 		}
 		phys += chunk;
@@ -215,7 +215,7 @@ static int atln_spl_hw_init(void)
 	mtd->erasesize = ATLANTIAN_SPL_NAND_BLOCK_BYTES;
 	mtd->size = ATLANTIAN_SPL_NAND_TOTAL_BYTES;
 
-	printf("AtlANTian SPL NAND: fixed-geometry init\n");
+	printf("SPL NAND: fixed-geometry init\n");
 	atln_spl_io_error = 0;
 	ret = zynq_nand_init_nand_flash(mtd, 0);
 	if (ret)
@@ -227,7 +227,7 @@ static int atln_spl_hw_init(void)
 	maf = readb(atln_spl_chip.IO_ADDR_R);
 	dev = readb(atln_spl_chip.IO_ADDR_R);
 	if (maf != 0x2c || dev != 0xda) {
-		printf("AtlANTian SPL NAND: unsupported NAND ID %02x:%02x\n", maf, dev);
+		printf("SPL NAND: unsupported NAND ID %02x:%02x\n", maf, dev);
 		return -ENODEV;
 	}
 
@@ -240,14 +240,14 @@ static int atln_spl_hw_init(void)
 		return atln_spl_io_error;
 	atln_spl_chip.read_buf(mtd, feature, sizeof(feature));
 	if (!(feature[0] & ONDIE_ECC_FEATURE_ENABLE)) {
-		printf("AtlANTian SPL NAND: Micron on-die ECC did not enable\n");
+		printf("SPL NAND: Micron on-die ECC did not enable\n");
 		return -EIO;
 	}
 
 	ecc_cfg = readl(&atln_spl_ctrl.reg->emcr);
 	ecc_cfg &= ~ZYNQ_MEMC_NAND_ECC_MODE_MASK;
 	writel(ecc_cfg, &atln_spl_ctrl.reg->emcr);
-	printf("AtlANTian SPL NAND: Micron 2c:da on-die ECC ready\n");
+	printf("SPL NAND: Micron 2c:da on-die ECC ready\n");
 	return 0;
 }
 
@@ -257,12 +257,12 @@ void board_nand_init(void)
 	int ret = atln_spl_hw_init();
 
 	if (ret) {
-		printf("AtlANTian SPL NAND: init failed: %d\n", ret);
+		printf("SPL NAND: init failed: %d\n", ret);
 		return;
 	}
 	ret = nand_register(0, mtd);
 	if (ret) {
-		printf("AtlANTian SPL NAND: MTD registration failed: %d\n", ret);
+		printf("SPL NAND: MTD registration failed: %d\n", ret);
 		return;
 	}
 	atln_spl_ready = true;

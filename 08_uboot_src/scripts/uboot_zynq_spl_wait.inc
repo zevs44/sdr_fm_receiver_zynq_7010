@@ -26,7 +26,7 @@ static int atln_spl_wait_ready(struct mtd_info *mtd)
 	}
 
 	atln_spl_io_error = -ETIMEDOUT;
-	printf("AtlANTian SPL NAND: ready timeout\n");
+	printf("SPL NAND: ready timeout\n");
 	return -ETIMEDOUT;
 }
 #endif
