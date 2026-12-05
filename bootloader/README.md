@@ -71,9 +71,9 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 | Файл | Размер | SHA-256 | Что это |
 |---|---|---|---|
-| `boot.bin` | 122 020 | `efa63bed65925d7a…` | SPL U-Boot 2026.10: один на SD и NAND, драйверы MMC/FAT и NAND |
-| `u-boot.img` | 730 264 | `9eca4edfd7dcef5b…` | U-Boot 2026.10 для FAT-раздела SD: читает `uEnv.txt` |
-| `uboot.bin` | 730 264 | `9eca4edfd7dcef5b…` | тот же образ для раздела NAND `uboot` (копия `u-boot.img`) |
+| `boot.bin` | 121 908 | `8f33f96f5da386c2…` | SPL U-Boot 2026.10: один на SD и NAND, драйверы MMC/FAT и NAND |
+| `u-boot.img` | 730 368 | `2f848e839b20806b…` | U-Boot 2026.10 для FAT-раздела SD: читает `uEnv.txt` |
+| `uboot.bin` | 730 368 | `2f848e839b20806b…` | тот же образ для раздела NAND `uboot` (копия `u-boot.img`) |
 | `uboot.commit` | — | — | закреплённый commit U-Boot: `5508406582f6f7120dce0c4b3059819a41788db2` |
 | `uboot.version` | — | — | версия: `2026.10` |
 
