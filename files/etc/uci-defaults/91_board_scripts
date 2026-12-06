@@ -16,7 +16,6 @@
 [ -d /myscripts ] || mkdir -p /myscripts
 chmod 0777 /myscripts 2>/dev/null || true
 
-[ -f /myscripts/run_diag_board.sh ] || exit 0
 # Права 0777 — закон домена linux (D-linux-02): скрипты в /myscripts
 # исполняемые для всех. Список явный: чужие файлы каталога не трогаются
 # (установка только добавляющая, W-18).
@@ -38,17 +37,27 @@ uci -q show luci 2>/dev/null | grep -F "/myscripts/run-logged.sh" |
 	done
 uci -q commit luci
 
-if uci -q show luci 2>/dev/null | grep -qF "DIAG: board check"; then
-	exit 0
+# Кнопка температуры добавляется независимо от кнопок диагностики: образы
+# до 2026-12-06 её не содержали, а скрипт чтения XADC уже входит в образ.
+if [ -f /myscripts/run_read_temperature.sh ] &&
+	! uci -q show luci 2>/dev/null | grep -qF "TEMP: die temperature"; then
+	uci -q add luci command >/dev/null 2>&1 || exit 0
+	uci -q set luci.@command[-1].name='TEMP: die temperature'
+	uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'TEMP: die temperature' /myscripts/run_read_temperature.sh"
+	uci -q commit luci
 fi
 
-uci -q add luci command >/dev/null 2>&1 || exit 0
-uci -q set luci.@command[-1].name='DIAG: board check'
-uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check' /myscripts/run_diag_board.sh --log /tmp/run_diag_board.log"
+if [ -f /myscripts/run_diag_board.sh ] &&
+	! uci -q show luci 2>/dev/null | grep -qF "DIAG: board check"; then
+	uci -q add luci command >/dev/null 2>&1 || exit 0
+	uci -q set luci.@command[-1].name='DIAG: board check'
+	uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check' /myscripts/run_diag_board.sh --log /tmp/run_diag_board.log"
 
-uci -q add luci command >/dev/null 2>&1 || exit 0
-uci -q set luci.@command[-1].name='DIAG: board check with sound'
-uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check with sound' /myscripts/run_diag_board.sh --sound --log /tmp/run_diag_board.log"
+	uci -q add luci command >/dev/null 2>&1 || exit 0
+	uci -q set luci.@command[-1].name='DIAG: board check with sound'
+	uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'DIAG: board check with sound' /myscripts/run_diag_board.sh --sound --log /tmp/run_diag_board.log"
 
-uci -q commit luci
+	uci -q commit luci
+fi
+
 exit 0
