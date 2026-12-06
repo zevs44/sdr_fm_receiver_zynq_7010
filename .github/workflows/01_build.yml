@@ -780,7 +780,8 @@ jobs:
           if [ "$head" != "$TAG_SHA" ]; then
             echo "ERROR: run $run_id belongs to commit $head, not to tag $TAG_SHA" >&2
             exit 1
-          fi          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "using run $run_id ($head)"
 
       - name: 4.4 Download image
