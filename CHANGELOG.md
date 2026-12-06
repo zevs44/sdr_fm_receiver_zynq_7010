@@ -108,13 +108,15 @@
 
 - Сборка и проверки образа в конвейере.
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
-- На реальной плате: загрузка с карты и из NAND собственным загрузчиком,
-  диагностика `46/0/2` с карты и `43/0/5` из NAND, установка в NAND
-  (37 с, запись проверена чтением), кнопки и их события в UART, карта,
+- На реальной плате (образ `b28a4b1`): загрузка с карты и из NAND собственным
+  загрузчиком, диагностика `46/0/2` с карты и `43/0/5` из NAND, установка
+  в NAND (37 с, запись проверена чтением), кнопки и их события в UART, карта,
   вставленная во время работы, температура, воспроизведение звука.
 
 **Не проверено**
 
+- Образ `15e47c4` на реальной плате: входной набор тот же, что у проверенного
+  `b28a4b1`; отличается только время сборки.
 - Собственный битстрим FPGA: образ использует штатный битстрим автора.
 - Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
   на устройстве ALSA.
@@ -245,13 +247,16 @@ JP3 in 0. NAND installation —
 
 - The image build and checks in the pipeline.
 - A QEMU boot with diagnostics: `RESULT: PASS`.
-- On the real board: boot from the card and from NAND with the project's own
-  bootloader, diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND
-  installation (37 s, write verified by read-back), buttons and their UART
-  events, a card inserted while the system runs, temperature and sound playback.
+- On the real board (image `b28a4b1`): boot from the card and from NAND with
+  the project's own bootloader, diagnostics `46/0/2` from the card and `43/0/5`
+  from NAND, NAND installation (37 s, write verified by read-back), buttons and
+  their UART events, a card inserted while the system runs, temperature and
+  sound playback.
 
 **Not checked**
 
+- Image `15e47c4` on the real board: the build inputs are the same as in the
+  checked `b28a4b1`; only the build time differs.
 - The project's own FPGA bitstream: the image uses the author's stock bitstream.
 - Sound on the PCM5102 analog output: the check covers playback on the ALSA
   device only.
