@@ -132,7 +132,7 @@ scp root@<адрес-платы>:/tmp/run_diag_board.log ./run_diag_board.log
 
 `Система` → `Команды` → `DIAG: board check` (или `DIAG: board check with
 sound`). Кнопки создаёт `/etc/uci-defaults/91_board_scripts` при первой загрузке.
-Кнопка `TEMP: die temperature` выводит температуру кристалла XADC из
+Кнопка `TEMP: board temperature` выводит температуру кристалла XADC из
 `/myscripts/run_read_temperature.sh`.
 
 ### Параметры

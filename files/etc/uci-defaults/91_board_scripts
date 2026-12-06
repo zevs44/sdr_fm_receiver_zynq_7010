@@ -40,10 +40,10 @@ uci -q commit luci
 # Кнопка температуры добавляется независимо от кнопок диагностики: образы
 # до 2026-12-06 её не содержали, а скрипт чтения XADC уже входит в образ.
 if [ -f /myscripts/run_read_temperature.sh ] &&
-	! uci -q show luci 2>/dev/null | grep -qF "TEMP: die temperature"; then
+	! uci -q show luci 2>/dev/null | grep -qF "TEMP: board temperature"; then
 	uci -q add luci command >/dev/null 2>&1 || exit 0
-	uci -q set luci.@command[-1].name='TEMP: die temperature'
-	uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'TEMP: die temperature' /myscripts/run_read_temperature.sh"
+	uci -q set luci.@command[-1].name='TEMP: board temperature'
+	uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'TEMP: board temperature' /myscripts/run_read_temperature.sh"
 	uci -q commit luci
 fi
 

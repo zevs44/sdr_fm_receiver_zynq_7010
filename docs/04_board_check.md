@@ -133,7 +133,7 @@ scp root@<board-address>:/tmp/run_diag_board.log ./run_diag_board.log
 
 `System` → `Commands` → `DIAG: board check` (or `DIAG: board check with
 sound`). The buttons are created by `/etc/uci-defaults/91_board_scripts` on the
-first boot. The `TEMP: die temperature` button prints the XADC die temperature
+first boot. The `TEMP: board temperature` button prints the XADC die temperature
 from `/myscripts/run_read_temperature.sh`.
 
 ### Parameters
