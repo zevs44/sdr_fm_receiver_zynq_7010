@@ -4,7 +4,7 @@
 (W-59); машинный блок артефактов подставляет конвейер по маркеру
 `<!-- release-artifacts -->`. Языки и происхождение — `release_notes.json`.
 
-## v1.0.1 — 2026-12-05
+## v1.0.1 — 2026-12-06
 
 ### OpenWrt для Antminer S9, v1.0.1 (Русский)
 
@@ -12,42 +12,30 @@
 
 #### Кратко
 
-Первый публичный выпуск. OpenWrt 25.12.6 не содержит поддержки этой платы:
-образ собирается из бэкпорта платы, пакетов автора прошивки и слоя сборки форка.
-Образ использует собственный загрузчик U-Boot 2026.10 (mainline): он загружается
-с карты microSD и из внутренней флеш-памяти NAND. Плата загружается с карты
-microSD или из NAND; диагностика, установка системы, кнопки, датчик температуры
-и карта на ходу входят в образ. Сборка и проверка образа выполняются
-автоматически в GitHub Actions.
+Первый публичный выпуск. OpenWrt 25.12.6 не поддерживает эту плату: в сборке
+используются доработки платы из прошивки автора
+(alexsys87/sdr_fm_receiver_zynq_7010), его 19 пакетов и слой сборки,
+который реализует этот проект. Система загружается с карты microSD или
+из внутренней флеш-памяти NAND. Загрузчик U-Boot 2026.10 собран из исходников
+в этом проекте. В образ входят диагностика, установка в NAND, обработка кнопок,
+измерение температуры и поддержка карты, вставленной во время работы.
+Сборку и проверку образа выполняет GitHub Actions.
 
 #### Ключевые изменения
 
-- Поддержка платы Antminer S9 в OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
-- Собственный загрузчик U-Boot 2026.10 (mainline): загрузка с microSD и из NAND.
-- 19 пакетов автора прошивки собраны под `apk`; добавлены `jq` и модули ядра.
-- Установка системы во внутреннюю NAND с проверкой каждой записанной секции.
-- Диагностика платы одним скриптом с итогом `RESULT: PASS` или `RESULT: FAIL`.
-- Температура кристалла XADC и управление кнопками S1 и S2.
-- Команды LuCI и события кнопок пишутся в журнал и на UART.
-- Кнопки FM-радио и FM-передатчика в LuCI работают через `/dev/mem`.
-- SFTP через `dropbear` и пакет `openssh-sftp-server`.
-- Диагностика печатает свободное место NAND и проверяет FM и myMPD.
-- Проверка звука ставит вердикт по результату воспроизведения.
+- Поддержка платы Antminer S9 в OpenWrt 25.12.6: Ethernet, NAND, microSD,
+  UART и светодиоды.
+- Собственный загрузчик U-Boot 2026.10: загрузка с карты microSD и из NAND.
+- Установка системы во внутреннюю NAND с проверкой записанных секций чтением.
+- Одна диагностика платы с итогом `RESULT: PASS` или `RESULT: FAIL`.
 
 #### Изменения
 
 ##### Новое
 
-- Поддержка платы в OpenWrt 25.12.6: Ethernet, NAND, microSD, консоль UART
-  и светодиоды.
-- Собственный загрузчик U-Boot 2026.10 (mainline): пара загрузчика собирается
-  из исходников и позволяет загружаться с карты microSD и из NAND.
-- 19 пакетов автора прошивки собраны под `apk`, менеджер пакетов OpenWrt 25.12;
-  добавлены `jq`, `kmod-inet-diag` и `kmod-tun`. Полный состав — `fork_changes.md`.
-- `nand_install` — установка системы во внутреннюю NAND с пробным запуском
-  и проверкой каждой записанной секции чтением.
-- `/myscripts/run_diag_board.sh` — диагностика платы одним скриптом с итогом
-  `RESULT: PASS` или `RESULT: FAIL`.
+- 19 пакетов из прошивки автора (alexsys87/sdr_fm_receiver_zynq_7010)
+  пересобраны под `apk`, менеджер пакетов OpenWrt 25.12; добавлены `jq`,
+  `kmod-inet-diag` и `kmod-tun`. Полный состав — `fork_changes.md`.
 - `/myscripts/run_read_temperature.sh` — температура кристалла из встроенного
   АЦП XADC.
 - Кнопка S1 — перезагрузка и вход в режим восстановления failsafe; кнопка S2 —
@@ -55,8 +43,9 @@ microSD или из NAND; диагностика, установка систе�
 - Команды LuCI и события кнопок пишутся в журнал и на UART.
 - Пакет `openssh-sftp-server`: SFTP работает через `dropbear`, который
   запускает внешний `/usr/libexec/sftp-server`.
-- Диагностика печатает свободное место NAND и проверяет FM-радио,
-  FM-передатчик и myMPD.
+- Диагностика проверяет FM-радио, FM-передатчик и myMPD и выводит свободное
+  место в NAND.
+- Диагностика проверяет звук и выводит результат проверки.
 
 ##### Изменено
 
@@ -64,10 +53,11 @@ microSD или из NAND; диагностика, установка систе�
 
 ##### Исправлено
 
-- Карта microSD определяется при загрузке и при вставке или извлечении на ходу;
-  диагностика больше не сообщает ложную ошибку определения карты.
-- Проверка звука в диагностике больше не сообщает `PASS`, если воспроизведение
-  не удалось: формат выбирается из поддерживаемых устройством, вердикт ставится
+- Карта памяти microSD определяется при загрузке и при подключении или
+  извлечении во время работы; диагностика больше не сообщает ложную ошибку
+  определения карты.
+- Проверка звука больше не сообщает `PASS`, если воспроизведение не удалось:
+  формат выбирается из поддерживаемых устройством, итог ставится
   по результату `speaker-test`.
 - Кнопки FM-радио и FM-передатчика в LuCI работают: в ядре включён `/dev/mem`,
   через который `fmtx` и `fm_radio` пишут в регистры PL.
@@ -111,8 +101,8 @@ microSD или из NAND; диагностика, установка систе�
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
 - На реальной плате: загрузка с карты и из NAND собственным загрузчиком,
   диагностика `46/0/2` с карты и `43/0/5` из NAND, установка в NAND
-  (37 с, запись проверена чтением), кнопки и их события в UART, карта на ходу,
-  температура, воспроизведение звука.
+  (37 с, запись проверена чтением), кнопки и их события в UART, карта,
+  вставленная во время работы, температура, воспроизведение звука.
 
 **Не проверено**
 
@@ -131,12 +121,7 @@ microSD или из NAND; диагностика, установка систе�
 
 Форк репозитория автора: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
 Битстрим взят из релиза автора; загрузчик — собственная сборка U-Boot 2026.10
-(mainline). Исходный проект не имеет лицензии
-(UNLICENSED): автор сохраняет все права, права на использование, изменение
-и распространение его кода не предоставлены. Этот репозиторий также не
-предоставляет лицензии; исключение — сторонние компоненты, которые
-распространяются по своим лицензиям (OpenWrt, ядро Linux), см. `LICENSE`.
-Отличия форка — `fork_changes.md`.
+(mainline). Отличия форка — `fork_changes.md`.
 
 #### База сборки
 
@@ -156,48 +141,38 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 #### Summary
 
-The first public release. OpenWrt 25.12.6 does not support this board: the image
-is built from a board backport, the firmware author's packages and this fork's
-build layer. The image uses its own U-Boot 2026.10 (mainline) bootloader, which
-boots from a microSD card and from the internal NAND flash. The board boots from
-a microSD card or from NAND; diagnostics, installation, buttons, the temperature
-sensor and card hot-plug are part of the image. The image is built and checked
-automatically in GitHub Actions.
+The first public release. OpenWrt 25.12.6 does not support this board: the build
+uses the board support from the author's firmware
+(alexsys87/sdr_fm_receiver_zynq_7010), the author's 19 packages and the build
+layer maintained by this project. The system boots from a microSD card or from
+the internal NAND flash. The U-Boot 2026.10 bootloader is built from source in
+this project. The image includes diagnostics, NAND installation, button
+handling, temperature measurement and support for a card inserted while the
+system is running. GitHub Actions builds and checks the image.
 
 #### Key changes
 
-- Antminer S9 board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART.
-- The project's own U-Boot 2026.10 (mainline): boots from microSD and from NAND.
-- The author's 19 packages built with `apk`; `jq` and kernel modules are added.
+- Antminer S9 board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART
+  and LEDs.
+- The project's own U-Boot 2026.10: boots from a microSD card and from NAND.
 - NAND installation with read-back verification of every written section.
-- One-script board diagnostics with `RESULT: PASS` or `RESULT: FAIL`.
-- XADC die temperature and S1/S2 buttons.
-- LuCI commands and button events are written to the log and the UART.
-- FM radio and FM transmitter buttons in LuCI work through `/dev/mem`.
-- SFTP through `dropbear` and the `openssh-sftp-server` package.
-- Diagnostics report NAND free space and check FM and myMPD.
-- The sound check takes its verdict from the playback result.
+- One-script board diagnostics with a `RESULT: PASS` or `RESULT: FAIL` verdict.
 
 #### Changes
 
 ##### Added
 
-- Board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART console and LEDs.
-- The project's own U-Boot 2026.10 (mainline): the bootloader pair is built from
-  source and boots from a microSD card and from NAND.
-- The author's 19 packages built with `apk`, the OpenWrt 25.12 package manager;
-  `jq`, `kmod-inet-diag` and `kmod-tun` are added. The full list is in `fork_changes.md`.
-- `nand_install` — installs the system to the internal NAND with a dry run and
-  read-back verification of every written section.
-- `/myscripts/run_diag_board.sh` — one-script board diagnostics with a
-  `RESULT: PASS` or `RESULT: FAIL` verdict.
+- The author's 19 packages rebuilt for `apk`, the OpenWrt 25.12 package manager;
+  `jq`, `kmod-inet-diag` and `kmod-tun` are added. The full list is in
+  `fork_changes.md`.
 - `/myscripts/run_read_temperature.sh` — XADC die temperature.
 - Button S1 — reboot and failsafe recovery mode; button S2 — DHCP lease renewal.
 - LuCI commands and button events are written to the log and the UART.
 - The `openssh-sftp-server` package: SFTP works through `dropbear`, which
   runs the external `/usr/libexec/sftp-server`.
-- The diagnostics report NAND free space and check FM radio, the FM
-  transmitter and myMPD.
+- Diagnostics check FM radio, the FM transmitter and myMPD and print the free
+  space in NAND.
+- Diagnostics check the sound and print the check result.
 
 ##### Changed
 
@@ -205,11 +180,11 @@ automatically in GitHub Actions.
 
 ##### Fixed
 
-- The microSD card is detected at boot and on insertion or removal at runtime;
-  diagnostics no longer report a false card-detection error.
-- The diagnostics sound check no longer reports `PASS` when playback fails:
-  the format is chosen from the formats the device supports, and the verdict
-  comes from the `speaker-test` result.
+- The microSD card is detected at boot and when it is inserted or removed while
+  the system runs; diagnostics no longer report a false card-detection error.
+- The sound check no longer reports `PASS` when playback fails: the format is
+  chosen from the formats the device supports, and the verdict comes from the
+  `speaker-test` result.
 - The FM radio and FM transmitter buttons in LuCI work: the kernel now provides
   `/dev/mem`, which `fmtx` and `fm_radio` use to write the PL registers.
 - Diagnostics warn when the card overlay shadows
@@ -253,7 +228,7 @@ JP3 in 0. NAND installation —
 - On the real board: boot from the card and from NAND with the project's own
   bootloader, diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND
   installation (37 s, write verified by read-back), buttons and their UART
-  events, card hot-plug, temperature and sound playback.
+  events, a card inserted while the system runs, temperature and sound playback.
 
 **Not checked**
 
@@ -272,11 +247,7 @@ Linux kernel), see `LICENSE`.
 
 A fork of the author's repository: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
 The bitstream comes from the author's release; the bootloader is the project's
-own build of U-Boot 2026.10 (mainline). The upstream
-project has no license (UNLICENSED): the author reserves all rights and grants no
-right to use, modify or distribute its code. This repository also grants no
-license; third-party components keep their own licenses (OpenWrt, the Linux
-kernel), see `LICENSE`. The fork delta — `fork_changes.md`.
+own build of U-Boot 2026.10 (mainline). The fork delta — `fork_changes.md`.
 
 #### Build base
 
