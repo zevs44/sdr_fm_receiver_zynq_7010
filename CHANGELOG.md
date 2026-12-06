@@ -10,15 +10,23 @@
 
 > Образ OpenWrt 25.12.6 для контрольной платы Antminer S9 (Zynq-7010).
 
+#### Замена выпуска
+
+Заменяет публикацию `v1.0.1` от 2026-12-05. Она изъята 2026-12-06: тег стоял
+на коммите `4d53352`, а образ был собран из `420205d`. Новый образ собран
+из коммита тега `b28a4b1` и прошёл проверки заново; в образе уточнено
+сообщение диагностики при загрузке с карты. Заметки переписаны: назван автор
+прошивки, уточнены разделы загрузки, диагностики и установки.
+
 #### Кратко
 
 Первый публичный выпуск. OpenWrt 25.12.6 не поддерживает эту плату: в сборке
 используются доработки платы из прошивки автора
-(alexsys87/sdr_fm_receiver_zynq_7010), его 19 пакетов и слой сборки,
-который реализует этот проект. Система загружается с карты microSD или
+([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
+и его 19 пакетов; образ из них собирает этот проект. Система загружается с карты microSD или
 из внутренней флеш-памяти NAND. Загрузчик U-Boot 2026.10 собран из исходников
 в этом проекте. В образ входят диагностика, установка в NAND, обработка кнопок,
-измерение температуры и поддержка карты, вставленной во время работы.
+измерение температуры и поддержка SD-карты, вставленной во время работы.
 Сборку и проверку образа выполняет GitHub Actions.
 
 #### Ключевые изменения
@@ -33,7 +41,8 @@
 
 ##### Новое
 
-- 19 пакетов из прошивки автора (alexsys87/sdr_fm_receiver_zynq_7010)
+- 19 пакетов из прошивки автора
+  ([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
   пересобраны под `apk`, менеджер пакетов OpenWrt 25.12; добавлены `jq`,
   `kmod-inet-diag` и `kmod-tun`. Полный состав — `fork_changes.md`.
 - `/myscripts/run_read_temperature.sh` — температура кристалла из встроенного
@@ -61,8 +70,8 @@
   по результату `speaker-test`.
 - Кнопки FM-радио и FM-передатчика в LuCI работают: в ядре включён `/dev/mem`,
   через который `fmtx` и `fm_radio` пишут в регистры PL.
-- Диагностика предупреждает, если оверлей на карте перекрывает
-  `/myscripts/run_diag_board.sh` копией прошлой установки.
+- Диагностика предупреждает, если копия `/myscripts/run_diag_board.sh`
+  от прошлой установки на карте перекрывает текущий скрипт.
 - Установщик больше не печатает `tr: write error` при проверке сигнатуры
   загрузчика.
 - Установка в NAND проверяет каждую секцию по строке `Success` и пишет вторую
@@ -139,15 +148,24 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 > OpenWrt 25.12.6 image for the Antminer S9 control board (Zynq-7010).
 
+#### Release replacement
+
+Replaces the `v1.0.1` publication of 2026-12-05. It was withdrawn on 2026-12-06:
+the tag pointed to commit `4d53352` while the image was built from `420205d`.
+The new image is built from the tag commit `b28a4b1` and passed the checks
+again; the image now clarifies the diagnostics message when booting from the
+SD card. The notes were rewritten: the firmware author is named and the boot,
+diagnostics and installation sections are clarified.
+
 #### Summary
 
 The first public release. OpenWrt 25.12.6 does not support this board: the build
 uses the board support from the author's firmware
-(alexsys87/sdr_fm_receiver_zynq_7010), the author's 19 packages and the build
-layer maintained by this project. The system boots from a microSD card or from
+([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
+and the author's 19 packages; this project builds the image from them. The system boots from a microSD card or from
 the internal NAND flash. The U-Boot 2026.10 bootloader is built from source in
 this project. The image includes diagnostics, NAND installation, button
-handling, temperature measurement and support for a card inserted while the
+handling, temperature measurement and support for an SD card inserted while the
 system is running. GitHub Actions builds and checks the image.
 
 #### Key changes
@@ -162,7 +180,9 @@ system is running. GitHub Actions builds and checks the image.
 
 ##### Added
 
-- The author's 19 packages rebuilt for `apk`, the OpenWrt 25.12 package manager;
+- The author's 19 packages
+  ([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
+  rebuilt for `apk`, the OpenWrt 25.12 package manager;
   `jq`, `kmod-inet-diag` and `kmod-tun` are added. The full list is in
   `fork_changes.md`.
 - `/myscripts/run_read_temperature.sh` — XADC die temperature.
@@ -187,8 +207,8 @@ system is running. GitHub Actions builds and checks the image.
   `speaker-test` result.
 - The FM radio and FM transmitter buttons in LuCI work: the kernel now provides
   `/dev/mem`, which `fmtx` and `fm_radio` use to write the PL registers.
-- Diagnostics warn when the card overlay shadows
-  `/myscripts/run_diag_board.sh` with a copy from an earlier installation.
+- Diagnostics warn when a copy of `/myscripts/run_diag_board.sh` from an
+  earlier installation shadows the current script.
 - The installer no longer prints `tr: write error` while checking the
   bootloader signature.
 - NAND installation checks every section by the `Success` line and writes the
