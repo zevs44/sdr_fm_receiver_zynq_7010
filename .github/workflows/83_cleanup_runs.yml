@@ -98,7 +98,7 @@ env:
   NOISE_DAYS: ${{ inputs.noise_days || '7' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
   WINDOW_DAYS: "30"
-  WINDOW_COUNT: "14"
+  MAX_REQUESTS: "200"
 
 jobs:
   cleanup:
@@ -188,7 +188,10 @@ jobs:
           set -euo pipefail
           : > "$RUNNER_TEMP/runs.tsv"
           end="$(date -u +%s)"
-          for _ in $(seq 1 "$WINDOW_COUNT"); do
+          requests=0
+          while [ "$requests" -lt "$MAX_REQUESTS" ]; do
+            requests=$((requests + 1))
+            before="$(wc -l < "$RUNNER_TEMP/runs.tsv")"
             start=$((end - WINDOW_DAYS * 86400))
             from="$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)"
             to="$(date -u -d "@$end" +%Y-%m-%dT%H:%M:%SZ)"
@@ -197,9 +200,13 @@ jobs:
               --jq '.workflow_runs[] | [.id, .created_at, .path, .conclusion, .head_branch, .head_sha] | @tsv' \
               >> "$RUNNER_TEMP/runs.tsv"
             end="$start"
+            after="$(wc -l < "$RUNNER_TEMP/runs.tsv")"
+            if [ "$after" -eq "$before" ]; then
+              break
+            fi
           done
           sort -u "$RUNNER_TEMP/runs.tsv" -o "$RUNNER_TEMP/runs.tsv"
-          echo "completed runs collected: $(wc -l < "$RUNNER_TEMP/runs.tsv")"
+          echo "completed runs collected: $(wc -l < "$RUNNER_TEMP/runs.tsv") (requests: $requests)"
 
       - name: 3.2 last runs per conclusion
         run: |
