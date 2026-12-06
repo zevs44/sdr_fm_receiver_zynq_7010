@@ -14,7 +14,7 @@
 
 Заменяет публикацию `v1.0.1` от 2026-12-05. Она изъята 2026-12-06: тег стоял
 на коммите `4d53352`, а образ был собран из `420205d`. Новый образ собран
-из коммита тега `b28a4b1` и прошёл проверки заново; в образе уточнено
+из коммита тега `15e47c4` и прошёл проверки заново; в образе уточнено
 сообщение диагностики при загрузке с карты. Заметки переписаны: назван автор
 прошивки, уточнены разделы загрузки, диагностики и установки.
 
@@ -152,7 +152,7 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 Replaces the `v1.0.1` publication of 2026-12-05. It was withdrawn on 2026-12-06:
 the tag pointed to commit `4d53352` while the image was built from `420205d`.
-The new image is built from the tag commit `b28a4b1` and passed the checks
+The new image is built from the tag commit `15e47c4` and passed the checks
 again; the image now clarifies the diagnostics message when booting from the
 SD card. The notes were rewritten: the firmware author is named and the boot,
 diagnostics and installation sections are clarified.
