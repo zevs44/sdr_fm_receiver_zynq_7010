@@ -30,7 +30,7 @@ env:
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
   SHELLCHECK_VERSION: "0.10.0"
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
-  STANDARDS_REF: v3.41.0
+  STANDARDS_REF: v3.47.5
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:

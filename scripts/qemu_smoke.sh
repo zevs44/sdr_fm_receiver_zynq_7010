@@ -14,7 +14,8 @@
 #   1. распаковывает образ и находит FAT-раздел (первый раздел типа c/e);
 #   2. достаёт fit.itb, вынимает из него ядро (dumpimage) и DTB платы;
 #   3. грузит ядро в QEMU с DTB и SD-картой, снимает последовательную консоль;
-#   4. PASS, если в логе появился признак загрузки OpenWrt и нет kernel panic.
+#   4. PASS, если в логе появился признак загрузки OpenWrt и нет kernel panic;
+#      итог печатается строками TOTAL и RESULT: PASS|FAIL (W-89).
 #
 # Что проверяется: ядро стартует на этом DTB, монтирует squashfs-корень
 # с /dev/mmcblk0p2 и доходит до init (procd). PL (радио, I2S) в QEMU не
@@ -241,17 +242,31 @@ tail -n 120 "$WORK/serial.log" || true
 
 echo "== diagnostics summary =="
 grep -aE '^(FAIL|SKIP|TOTAL|RESULT)' "$WORK/serial.log" | tail -n 40 || true
+# W-89: машинный итог для человека и конвейера. Считаются три проверки:
+# загрузка дошла до init, в журнале нет kernel panic, диагностика дала PASS.
+pass=0
+fail=0
 if grep -qa "Kernel panic" "$WORK/serial.log"; then
   echo "FAIL: kernel panic" >&2
-  exit 1
+  fail=$((fail + 1))
 fi
-if [ "$booted" -ne 1 ]; then
+if [ "$booted" -eq 1 ]; then
+  pass=$((pass + 1))
+else
   echo "FAIL: no boot signs in the log" >&2
-  exit 1
+  fail=$((fail + 1))
 fi
 if grep -qa "RESULT: PASS" "$WORK/serial.log"; then
+  pass=$((pass + 1))
+else
+  echo "FAIL: diagnostics reported RESULT: FAIL or did not finish" >&2
+  fail=$((fail + 1))
+fi
+printf 'TOTAL pass=%s fail=%s skip=0\n' "$pass" "$fail"
+if [ "$fail" -eq 0 ]; then
   printf '%s: system booted, diagnostics reported no FAIL\n' PASS
+  echo "RESULT: PASS"
   exit 0
 fi
-echo "FAIL: diagnostics reported RESULT: FAIL or did not finish" >&2
+echo "RESULT: FAIL"
 exit 1

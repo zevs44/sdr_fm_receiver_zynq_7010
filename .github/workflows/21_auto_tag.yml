@@ -109,6 +109,8 @@ jobs:
       - name: 21.3 Read the version and check the tag
         id: version
         if: steps.run.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
@@ -118,9 +120,28 @@ jobs:
           fi
           git fetch --tags --force
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
-            echo "skip: tag $version already exists; nothing to publish"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            # W-74: пропуск допустим только при существующем релизе. Тег без
+            # релиза — несогласованное состояние; молчаливый пропуск скрывал
+            # публикацию образа с чужого коммита (2026-12-06).
+            if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "skip: tag $version already has a published release; nothing to publish"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              {
+                echo "### 21 auto tag: пропуск"
+                echo
+                echo "Тег \`$version\` уже имеет опубликованный релиз; публикация не требуется."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "ERROR: tag $version exists without a published release (inconsistent state)." >&2
+            echo "Delete the tag and rerun after the build is green." >&2
+            {
+              echo "### 21 auto tag: ошибка"
+              echo
+              echo "Тег \`$version\` существует, но релиза нет. Удалите тег и перезапустите"
+              echo "после успешной сборки: публикация без релиза не выполняется (W-74)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -133,9 +154,25 @@ jobs:
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           # Легковесная ссылка на коммит: отдельный объект тега не нужен.
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null; then
+            # W-74: отказ защиты тегов называет ручной путь.
+            echo "ERROR: cannot create tag $VERSION; tag protection may reject the token." >&2
+            echo "Manual path: the owner creates the tag, then the tag event publishes the image." >&2
+            {
+              echo "### 21 auto tag: ошибка"
+              echo
+              echo "Не удалось создать тег \`$VERSION\`: защита тегов отклонила токен."
+              echo "Ручной путь: владелец ставит тег, публикацию запускает событие тега."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           echo "created tag $VERSION on $SHA"
+          {
+            echo "### 21 auto tag: тег создан"
+            echo
+            echo "Тег \`$VERSION\` поставлен на \`$SHA\`; запускается прогон публикации."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 21.5 Start the release run
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'

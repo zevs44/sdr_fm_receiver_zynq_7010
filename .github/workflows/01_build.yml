@@ -98,7 +98,7 @@ env:
   SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v3.45.1
+  STANDARDS_REF: v3.47.5
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -142,7 +142,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shellcheck-report-${{ steps.head.outputs.head_sha }}
+          name: shellcheck-report-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.head.outputs.head_sha }}
           path: ${{ runner.temp }}/shellcheck.txt
           if-no-files-found: warn
           retention-days: 30
@@ -598,7 +598,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: build-logs-${{ github.run_id }}-${{ steps.tag.outputs.head_sha }}
+          name: build-logs-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ github.run_id }}-${{ steps.tag.outputs.head_sha }}
           path: |
             build.log
             retry.log
@@ -666,7 +666,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qemu-serial-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
+          name: qemu-serial-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
           # Диагностический отчёт — 30 дней (W-46).
@@ -775,11 +775,12 @@ jobs:
             echo "ERROR: run $run_id is not successful ($conclusion)" >&2
             exit 1
           fi
-          if [ -z "$RUN_INPUT" ] && [ "$head" != "$TAG_SHA" ]; then
+          # W-20: коммит прогона-источника сверяется с коммитом тега всегда,
+          # в том числе при явно переданном release_run_id.
+          if [ "$head" != "$TAG_SHA" ]; then
             echo "ERROR: run $run_id belongs to commit $head, not to tag $TAG_SHA" >&2
             exit 1
-          fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          fi          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "using run $run_id ($head)"
 
       - name: 4.4 Download image
@@ -810,6 +811,7 @@ jobs:
       - name: 4.5 Build release notes
         env:
           TAG: ${{ steps.tag.outputs.tag }}
+          TAG_SHA: ${{ steps.tag.outputs.sha }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
           VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
@@ -842,15 +844,20 @@ jobs:
           size_ru="$(printf '%s' "$size" | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1 \2/;ta')"
           sha="$(cut -d' ' -f1 artifacts/SHA256SUMS)"
           name="$(basename "$IMG")"
+          short="${TAG_SHA:0:7}"
           {
             echo "| Файл | Размер | SHA-256 |"
             echo "|---|---|---|"
             echo "| \`$name\` | $size_ru байт | \`$sha\` |"
+            echo
+            echo "Прогон-источник: $RUN_ID, коммит \`$short\`."
           } > artifacts-ru.md
           {
             echo "| File | Size | SHA-256 |"
             echo "|---|---|---|"
             echo "| \`$name\` | $size bytes | \`$sha\` |"
+            echo
+            echo "Source run: $RUN_ID, commit \`$short\`."
           } > artifacts-en.md
           if [ -f "bootloader/$VARIANT/variant.env" ]; then
             # shellcheck source=/dev/null
