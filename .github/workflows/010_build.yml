@@ -95,7 +95,7 @@ env:
   # конвейера (BL-011).
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v4.9.3
+  STANDARDS_REF: v4.10.0
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -591,8 +591,10 @@ jobs:
       # Логи нужны и при успехе: без базовой линии не с чем сравнивать,
       # а build.log — единственное место, куда ушёл весь вывод make world.
       - name: 2.21 Upload build logs
+        id: upload_build_logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
           name: build-logs-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ github.run_id }}-${{ steps.tag.outputs.head_sha }}
           path: |
@@ -606,6 +608,11 @@ jobs:
           # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
           include-hidden-files: true
+
+      - name: 2.22 Artifact quota boundary
+        if: always() && steps.upload_build_logs.outcome == 'failure'
+        run: |
+          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
 
   # Шаг 03: загрузка собранного образа в QEMU (xilinx-zynq-a9) — ядро + DTB
   # платы + squashfs-корень + init. PL (радио, I2S) не эмулируется, проверяется

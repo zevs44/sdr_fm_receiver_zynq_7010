@@ -1,12 +1,15 @@
 name: 270 cleanup runs
-run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '30' }}/${{ inputs.noise_days || '7' }}
+run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '21' }}/${{ inputs.noise_days || '7' }}
 
-# Reusable чистка прогонов (RT-004–RT-009, RT-010–RT-015). Проект вызывает файл по тегу
+# Reusable чистка прогонов (RT-004–RT-009, RT-031). Проект вызывает файл по тегу
 # Канона из своего 270_cleanup_runs.yml или держит копию: контракт проверяется
-# по файлу, совпадение с шаблоном не требуется (RT-015, RT-016).
-# Сроки: успешные success_days (14), неуспешные и требующие разбора failed_days (30),
-# шум — cancelled, skipped, neutral, stale — noise_days (7). Очистка ежедневная.
-# По одному последнему прогону каждого итога на workflow сохраняется всегда.
+# по файлу, совпадение с шаблоном не требуется (RT-015).
+# Сроки — таблица RT-004: успешные success_days (14, T05), неуспешные и требующие
+# разбора failed_days (21, T06), шум — cancelled, skipped, neutral, stale —
+# noise_days (7, T04). Очистка ежедневная.
+# По одному последнему прогону каждого итога на workflow сохраняется всегда,
+# но защита действует только у действующих workflow: прогоны снятых имён чистятся
+# по T09 (7 дней) независимо от итога (RT-031).
 # Прогоны по тегам, прогоны с записью Source-Run в теле релиза (включая черновик)
 # и прогоны-источники релизов не удаляются. Без списка релизов очистка завершается
 # ошибкой. Прежние имена days и fail_days приняты как синонимы один выпуск.
@@ -27,7 +30,7 @@ on:
       failed_days:
         description: "Keep failed and review runs, days"
         required: false
-        default: "30"
+        default: "21"
         type: string
       noise_days:
         description: "Keep cancelled, skipped, neutral and stale runs, days"
@@ -64,7 +67,7 @@ on:
       failed_days:
         description: "Keep failed and review runs, days"
         required: false
-        default: "30"
+        default: "21"
       noise_days:
         description: "Keep cancelled, skipped, neutral and stale runs, days"
         required: false
@@ -94,7 +97,7 @@ concurrency:
 env:
   TARGET_WORKFLOW: ${{ inputs.workflow || 'all' }}
   SUCCESS_DAYS: ${{ inputs.success_days || inputs.days || '14' }}
-  FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '30' }}
+  FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '21' }}
   NOISE_DAYS: ${{ inputs.noise_days || '7' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
   WINDOW_DAYS: "30"
@@ -211,7 +214,12 @@ jobs:
       - name: 3.2 last runs per conclusion
         run: |
           set -euo pipefail
-          awk -F '\t' '
+          # RT-031: последний прогон каждого итога защищён только у действующих
+          # workflow; прогоны снятых имён чистятся по T09 RT-004.
+          ls .github/workflows/*.yml > "$RUNNER_TEMP/current_paths.txt" 2>/dev/null || : > "$RUNNER_TEMP/current_paths.txt"
+          awk -F '\t' -v paths="$RUNNER_TEMP/current_paths.txt" '
+            BEGIN { while ((getline p < paths) > 0) current[p] = 1 }
+            !($3 in current) { next }
             { key = $3 FS $4; if (!(key in last) || $2 > last[key]) { last[key] = $2; id[key] = $1 } }
             END { for (key in id) print id[key] }
           ' "$RUNNER_TEMP/runs.tsv" | sort -u > "$RUNNER_TEMP/last_ids.txt"
@@ -224,6 +232,7 @@ jobs:
           success_cutoff="$(date -u -d "-${SUCCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
           failed_cutoff="$(date -u -d "-${FAILED_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
           noise_cutoff="$(date -u -d "-${NOISE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+          ls .github/workflows/*.yml > "$RUNNER_TEMP/current_paths.txt" 2>/dev/null || : > "$RUNNER_TEMP/current_paths.txt"
           to_delete="$RUNNER_TEMP/to_delete.tsv"
           : > "$to_delete"
           while IFS=$'\t' read -r id created wf conclusion branch sha; do
@@ -240,6 +249,10 @@ jobs:
               cancelled|skipped|neutral|stale) cut="$noise_cutoff" ;;
               *) continue ;;
             esac
+            # T09 RT-004: прогоны снятых имён живут 7 дней независимо от итога.
+            if ! grep -Fxq "$wf" "$RUNNER_TEMP/current_paths.txt"; then
+              cut="$noise_cutoff"
+            fi
             if [[ "$created" > "$cut" || "$created" == "$cut" ]]; then
               continue
             fi
