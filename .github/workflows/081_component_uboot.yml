@@ -1,10 +1,10 @@
-name: 68 uboot build
-run-name: 68 uboot build · U-Boot ${{ inputs.version || 'pinned' }}
+name: 081 component uboot
+run-name: 081 component uboot · U-Boot ${{ inputs.version || 'pinned' }}
 
 # Собирает пару mainline U-Boot из 08_uboot_src по закреплённому commit:
-# SPL boot.bin, u-boot.img для SD и uboot.bin для NAND (W-51, роль 68).
+# SPL boot.bin, u-boot.img для SD и uboot.bin для NAND (RT-017, роль 081).
 # QEMU загрузчик не проверяет: qemu_smoke.sh грузит ядро напрямую. Приёмка —
-# только на плате: SD-карта и запасная карта с парой author (W-16, 41 §7.5).
+# только на плате: SD-карта и запасная карта с парой author (BL-002, 41 §7.5).
 # Пара коммитится в bootloader/mainline/ после приёмки; релиз uboot-v… —
 # постоянная копия (M1, Q66).
 on:
@@ -54,7 +54,7 @@ jobs:
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
           commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
           # Артефакты пары относятся к коммиту U-Boot; то же значение под
-          # именем head_sha — так его ищет проверка W-79.
+          # именем head_sha — так его ищет проверка WF-009.
           {
             printf 'version=%s\n' "$version"
             printf 'short=%s\n' "${commit:0:7}"
@@ -83,7 +83,7 @@ jobs:
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
-          # Артефакт пары — источник приёмки и постоянной копии (W-46, Q66).
+          # Артефакт пары — источник приёмки и постоянной копии (RT-010, Q66).
           retention-days: 90
 
       - name: 1.6 Upload the NAND pair

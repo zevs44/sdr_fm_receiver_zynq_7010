@@ -91,10 +91,10 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 для совместимости с парой автора при восстановлении.
 
 Рецепт сборки — `08_uboot_src/` (GPL-2.0, атрибуция atlantian в его `README.md`).
-Пара пересобирается workflow `68 uboot build`; постоянная копия — релиз
+Пара пересобирается workflow `081 component uboot`; постоянная копия — релиз
 `uboot-v2026.10`.
 
-Источник пары — артефакты прогона `68 uboot build` `47533699893` (`#68`),
+Источник пары — артефакты прогона `081 component uboot` `47533699893` (`#68`),
 собранные из `08_uboot_src/config/uboot.env` (commit `5508406…`) скриптом
 `08_uboot_src/scripts/build_uboot.sh`; контрольные суммы — `sha256sums`.
 Прежняя пара (`47334304735`, `#4`) заменена пересборкой без префикса
@@ -124,7 +124,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 Пара `mainline`:
 
-1. Прогнать `68 uboot build` при необходимости; пару забрать из артефактов.
+1. Прогнать `081 component uboot` при необходимости; пару забрать из артефактов.
 2. Проверить на плате по `01_docs/41_uboot_build_options.md` §7.5.
 3. После приёмки положить файлы в `mainline/`, пересчитать `sha256sums`
    (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.

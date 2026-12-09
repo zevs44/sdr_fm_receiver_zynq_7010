@@ -1,9 +1,9 @@
-name: 66 manual qemu check
+name: 030 recheck image
 
 # Ручная перепроверка готового образа в QEMU: берёт артефакт sdcard-* из
 # указанного прогона и запускает scripts/qemu_smoke.sh из текущей ветки.
 # Нужна, когда проверки изменились, а образ пересобирать не требуется:
-# конвейер 01_build.yml не меняется, зависимости его шагов не затрагиваются.
+# конвейер 010_build.yml не меняется, зависимости его шагов не затрагиваются.
 #
 # diag_from_tree=true подставляет files/myscripts/run_diag_board.sh из текущей
 # ветки в FAT-раздел готового образа. Так правка диагностики проверяется без
@@ -11,8 +11,8 @@ name: 66 manual qemu check
 # штатный 03 qemu smoke после сборки.
 #
 # Запуск:
-#   gh workflow run 66_manual_qemu_check.yml -f run_id=<ID прогона>
-#   gh workflow run 66_manual_qemu_check.yml -f run_id=<ID> -f diag_from_tree=true
+#   gh workflow run 030_recheck_image.yml -f run_id=<ID прогона>
+#   gh workflow run 030_recheck_image.yml -f run_id=<ID> -f diag_from_tree=true
 # Код возврата шага совпадает с кодом qemu_smoke.sh: 0 — PASS, 1 — FAIL.
 
 on:
@@ -35,7 +35,7 @@ permissions:
   actions: read
 
 # Длительная проверка не отменяется новой постановкой: повтор того же прогона
-# встаёт в очередь (W-26).
+# встаёт в очередь (RT-002).
 concurrency:
   group: manual-qemu-${{ inputs.run_id }}
   cancel-in-progress: false
@@ -98,5 +98,5 @@ jobs:
           name: manual-qemu-serial-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30

@@ -130,12 +130,12 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic   # образ �
 
 ## Сборка в GitHub Actions
 
-Workflow `.github/workflows/01_build.yml` запускается:
+Workflow `.github/workflows/010_build.yml` запускается:
 
 - вручную (`workflow_dispatch`, можно указать тег OpenWrt, пакет и параллельность);
 - при изменениях в `packages/`, `target_patches/`, `configs/`, `files/`,
   `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`, `CHANGELOG.md`,
-  `release_notes.json`, `.github/workflows/01_build.yml`.
+  `release_notes.json`, `.github/workflows/010_build.yml`.
 
 Образ и итоговый `.config` выкладываются артефактом `sdcard-<вариант>-<тег>-<хеш>`;
 имя файла внутри тоже содержит вариант и хеш коммита (шаг `2.15 Tag image with commit`).
@@ -147,13 +147,13 @@ Workflow `.github/workflows/01_build.yml` запускается:
 пакете, а доводит проход и печатает **все** сломанные пакеты. Это экономит
 полный прогон (~1,5 ч) на каждый следующий дефект.
 
-`.github/workflows/85_watch_upstream.yml` раз в сутки (04:00 UTC) проверяет новые стабильные релизы
+`.github/workflows/272_watch_upstream.yml` раз в сутки (04:00 UTC) проверяет новые стабильные релизы
 OpenWrt: если тег новее, чем в `.openwrt-version`, **сначала проверяет, что патч-слой на него
 ложится** (клон тега + `git apply --check` каждого патча), и только потом обновляет файл и
 запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
 `.openwrt-version` не укажет на сломанную версию.
 
-`.github/workflows/83_cleanup_runs.yml` раз в сутки запускает чистку истории Actions:
+`.github/workflows/270_cleanup_runs.yml` раз в сутки запускает чистку истории Actions:
 успешные прогоны хранятся 14 дней, упавшие и требующие разбора — 30, отменённые
 и пропущенные — 7. Сохраняются всегда прогоны по тегам, текущий прогон,
 по одному последнему прогону каждого итога на workflow и прогоны, названные строкой
@@ -163,7 +163,7 @@ OpenWrt: если тег новее, чем в `.openwrt-version`, **снача�
 файла, поэтому прогоны прежних имён под фильтр по текущему файлу не попадают;
 разово их можно удалить с `workflow: all`.
 
-`.github/workflows/01_build.yml` — единый конвейер из четырёх пронумерованных шагов:
+`.github/workflows/010_build.yml` — единый конвейер из четырёх пронумерованных шагов:
 `01 lint` → `02 build` → `03 qemu smoke` → `04 release`. Каждый шаг назван номером,
 номер стоит и в `name:` и виден в списке прогона: сбой называет свой шаг.
 Шаги связаны зависимостями: `02 build` стартует только после успешного `01 lint`
@@ -172,10 +172,10 @@ OpenWrt: если тег новее, чем в `.openwrt-version`, **снача�
 релиз запускается по `!cancelled()`, а не по успеху соседей: публикация берёт готовый
 образ из успешного прогона шагов 01–03, пересборки нет.
 
-`.github/workflows/21_auto_tag.yml` публикует без отдельного диалога: после
+`.github/workflows/050_auto_tag.yml` публикует без отдельного диалога: после
 успешной сборки на `main` он читает версию из `CHANGELOG.md`, создаёт тег через API
 и запускает шаг `04 release` того же конвейера. Если тег уже существует, шаг
-завершается без публикации. Ручной запуск — `gh workflow run 21_auto_tag.yml`
+завершается без публикации. Ручной запуск — `gh workflow run 050_auto_tag.yml`
 (можно указать `run_id`).
 
 ### Проверка в QEMU
@@ -210,12 +210,12 @@ getty, а `uci-defaults` применились; FAIL — kernel panic или т
 ### Релиз
 
 Публикация происходит без отдельного диалога: успешная сборка на `main` передаёт
-управление workflow `21_auto_tag.yml`. Он читает версию из верхнего раздела
+управление workflow `050_auto_tag.yml`. Он читает версию из верхнего раздела
 `CHANGELOG.md`, проверяет, что тега ещё нет, создаёт тег на проверенном коммите
 и запускает `04 release`. Шаг `04 release` ничего не собирает: берёт артефакт
 `sdcard-*` из успешного прогона шагов `01–03` того же коммита, считает SHA-256
 и прикладывает файл к релизу. Текст заметок берётся из раздела версии
-в `CHANGELOG.md` (W-56–W-60); языки и происхождение задаёт `release_notes.json`,
+в `CHANGELOG.md` (RN-001–RN-005); языки и происхождение задаёт `release_notes.json`,
 таблицу артефактов и строку `Source-Run` подставляет конвейер по маркеру
 `<!-- release-artifacts -->`.
 
@@ -227,11 +227,11 @@ getty, а `uci-defaults` применились; FAIL — kernel panic или т
 git tag vX.Y.Z && git push origin vX.Y.Z
 
 # вручную: тег и/или конкретный прогон
-gh workflow run 01_build.yml -f tag=vX.Y.Z
-gh workflow run 01_build.yml -f release_run_id=<run_id>
+gh workflow run 010_build.yml -f tag=vX.Y.Z
+gh workflow run 010_build.yml -f release_run_id=<run_id>
 
 # обновить уже существующий релиз
-gh workflow run 01_build.yml -f tag=vX.Y.Z -f overwrite=true
+gh workflow run 010_build.yml -f tag=vX.Y.Z -f overwrite=true
 ```
 
 **Нумерация релизов.** Тег — версия **образа этого проекта**, а не версия OpenWrt.
@@ -252,7 +252,7 @@ gh workflow run 01_build.yml -f tag=vX.Y.Z -f overwrite=true
 - тег с дефисом (`v1.1.0-rc1`) помечается как pre-release.
 
 Заметки собираются из раздела версии `CHANGELOG.md`; таблица артефактов и строка
-`Source-Run` подставляются конвейером. Списка коммитов в заметках нет (W-60):
+`Source-Run` подставляются конвейером. Списка коммитов в заметках нет (RN-005):
 для полной истории даётся ссылка на сравнение версий.
 
 **Важно:** образ хранится в Actions 90 дней, диагностические журналы — 30.
@@ -288,7 +288,7 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic
 
 `boot.bin` и `uboot_env.bin` **не собираются**: пара автора поставляется готовой
 в `bootloader/author/`. Вариант `mainline` — собственная сборка U-Boot 2026.10:
-`boot.bin` и `u-boot.img` собирает `68_uboot_build.yml`, `uboot.bin` для NAND —
+`boot.bin` и `u-boot.img` собирает `081_component_uboot.yml`, `uboot.bin` для NAND —
 копия `u-boot.img`. Вариант выбирается переменной `BOOTLOADER` или
 `vars.DEFAULT_BOOTLOADER` (по умолчанию `mainline`). U-Boot из OpenWrt 25.12
 (версия 2019.07) для этой платы не собирается — поддержка в upstream написана
@@ -350,22 +350,22 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Что | Где | Сейчас | Когда менять |
 |---|---|---|---|
 | Версия OpenWrt | `.openwrt-version` | `v25.12.6` | при выходе релиза; watcher делает это сам |
-| Репозиторий OpenWrt | `01_build.yml` → `env.OPENWRT_REPO` | `https://github.com/openwrt/openwrt.git` | при переходе на форк или зеркало |
-| Каталог сборки | `01_build.yml` → `env.OPENWRT_DIR` | `openwrt` | почти никогда |
-| Цель / подцель | `01_build.yml` → `env.TARGET` / `env.SUBTARGET`; `scripts/check_config.sh`, `scripts/verify_image.sh`, шаг «Audit patch layer» | `zynq` / `generic` | при смене платформы |
-| Префикс артефакта | `01_build.yml` → `env.ARTIFACT_PREFIX` | `sdcard` | косметика |
-| Таймаут сборки | `01_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
-| Параллельность make | `01_build.yml` → `env.DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
-| Репозиторий для слежения | `85_watch_upstream.yml` → `env.OPENWRT_REPO` | `openwrt/openwrt` | при переходе на форк |
-| Файл версии | `85_watch_upstream.yml` → `env.VERSION_FILE` | `.openwrt-version` | почти никогда |
-| Фильтр стабильных тегов | `85_watch_upstream.yml` → `env.STABLE_TAG_REGEX` | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
+| Репозиторий OpenWrt | `010_build.yml` → `env.OPENWRT_REPO` | `https://github.com/openwrt/openwrt.git` | при переходе на форк или зеркало |
+| Каталог сборки | `010_build.yml` → `env.OPENWRT_DIR` | `openwrt` | почти никогда |
+| Цель / подцель | `010_build.yml` → `env.TARGET` / `env.SUBTARGET`; `scripts/check_config.sh`, `scripts/verify_image.sh`, шаг «Audit patch layer» | `zynq` / `generic` | при смене платформы |
+| Префикс артефакта | `010_build.yml` → `env.ARTIFACT_PREFIX` | `sdcard` | косметика |
+| Таймаут сборки | `010_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
+| Параллельность make | `010_build.yml` → `env.DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
+| Репозиторий для слежения | `272_watch_upstream.yml` → `env.OPENWRT_REPO` | `openwrt/openwrt` | при переходе на форк |
+| Файл версии | `272_watch_upstream.yml` → `env.VERSION_FILE` | `.openwrt-version` | почти никогда |
+| Фильтр стабильных тегов | `272_watch_upstream.yml` → `env.STABLE_TAG_REGEX` | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |
 
 Порядок перехода:
 
 1. Изменить `.openwrt-version` (или дождаться watcher'а — он сам проверит, что патчи ложатся,
    и не закрепит версию, если нет).
-2. Запустить сборку вручную: `gh workflow run 01_build.yml`.
+2. Запустить сборку вручную: `gh workflow run 010_build.yml`.
 3. Если патч не лёг — пересобрать его на новой базе, см. `target_patches/README.md`.
 4. Записать изменение в `fork_changes.md`.
 
@@ -375,7 +375,7 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 > `Device/bitmain_zynq-antminer-s9`, патч `0001` перестаёт ложиться: `apply.sh` упадёт
 > с `патч не ложится`. Тогда `0001` удаляется (или из него остаются только DTS-патчи,
 > которых нет в upstream), а `0200` пересобирается на новой базе. Шаг «Audit patch layer»
-> в `01_build.yml` тоже проверяет файлы, которые создаёт `0001`, — его список нужно
+> в `010_build.yml` тоже проверяет файлы, которые создаёт `0001`, — его список нужно
 > обновить вместе с патчем.
 
 ## Если сборка завершилась с ошибкой

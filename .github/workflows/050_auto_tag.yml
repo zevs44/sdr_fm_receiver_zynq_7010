@@ -1,22 +1,22 @@
-# 21 auto tag: после успешной сборки образа на main создаёт тег версии из
-# CHANGELOG.md и запускает прогон публикации. Публикует тег, а не сборка (W-20):
+# 050 auto tag: после успешной сборки образа на main создаёт тег версии из
+# CHANGELOG.md и запускает прогон публикации. Публикует тег, а не сборка (RL-001):
 # образ берётся из уже проверенного прогона этого же коммита.
 #
 # Тег создаётся через API с GITHUB_TOKEN: событие от токена не порождает второй
 # прогон. Публикацию запускает явный workflow_dispatch — он исключение из этого
 # правила. Прогон публикации тоже завершается успешно, но сюда не попадает:
 # проверяется `workflow_run.event == "push"`.
-name: 21 auto tag
+name: 050 auto tag
 
 on:
   workflow_run:
-    workflows: ["01 build"]
+    workflows: ["010 build"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
-        description: "ID of a successful 01 build run (empty = latest successful push build on main)"
+        description: "ID of a successful 010 build run (empty = latest successful push build on main)"
         required: false
         default: ""
 
@@ -30,7 +30,7 @@ concurrency:
 
 env:
   AUTO_TAG_LOG: ${{ github.workspace }}/auto-tag.log
-  # Вариант по умолчанию: репозиторная переменная, как в 01_build (W-68).
+  # Вариант по умолчанию: репозиторная переменная, как в 010_build (WF-007).
   DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'mainline' }}
 
 jobs:
@@ -65,7 +65,7 @@ jobs:
           else
             run_id="$RUN_INPUT"
             if [ -z "$run_id" ]; then
-              run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow 01_build.yml \
+              run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow 010_build.yml \
                 --branch main --event push --limit 20 --json databaseId,conclusion \
                 -q '.[] | select(.conclusion=="success") | .databaseId' | head -1)"
             fi
@@ -82,7 +82,7 @@ jobs:
           fi
           names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" -q '.artifacts[].name' 2>/dev/null || true)"
           # Тег ставится только на сборку варианта по умолчанию (mainline).
-          # Ручная проверка другого варианта релизом не становится (W-72, W-73).
+          # Ручная проверка другого варианта релизом не становится (RL-006, RL-007).
           if ! printf '%s\n' "$names" | grep -q "^sdcard-${DEFAULT_BOOTLOADER}-"; then
             if printf '%s\n' "$names" | grep -q '^sdcard-'; then
               echo "skip: the run built a non-default bootloader variant"
@@ -92,7 +92,7 @@ jobs:
             echo "ERROR: run $run_id has no sdcard-* artifact" >&2
             exit 1
           fi
-          # Сокращённый коммит сборки: его несёт имя журнала (W-79).
+          # Сокращённый коммит сборки: его несёт имя журнала (WF-009).
           {
             echo "run_id=$run_id"
             echo "sha=$sha"
@@ -120,14 +120,14 @@ jobs:
           fi
           git fetch --tags --force
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
-            # W-74: пропуск допустим только при существующем релизе. Тег без
+            # RL-008: пропуск допустим только при существующем релизе. Тег без
             # релиза — несогласованное состояние; молчаливый пропуск скрывал
             # публикацию образа с чужого коммита (2026-12-06).
             if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "skip: tag $version already has a published release; nothing to publish"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               {
-                echo "### 21 auto tag: пропуск"
+                echo "### 050 auto tag: пропуск"
                 echo
                 echo "Тег \`$version\` уже имеет опубликованный релиз; публикация не требуется."
               } >> "$GITHUB_STEP_SUMMARY"
@@ -136,10 +136,10 @@ jobs:
             echo "ERROR: tag $version exists without a published release (inconsistent state)." >&2
             echo "Delete the tag and rerun after the build is green." >&2
             {
-              echo "### 21 auto tag: ошибка"
+              echo "### 050 auto tag: ошибка"
               echo
               echo "Тег \`$version\` существует, но релиза нет. Удалите тег и перезапустите"
-              echo "после успешной сборки: публикация без релиза не выполняется (W-74)."
+              echo "после успешной сборки: публикация без релиза не выполняется (RL-008)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -156,11 +156,11 @@ jobs:
           # Легковесная ссылка на коммит: отдельный объект тега не нужен.
           if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null; then
-            # W-74: отказ защиты тегов называет ручной путь.
+            # RL-008: отказ защиты тегов называет ручной путь.
             echo "ERROR: cannot create tag $VERSION; tag protection may reject the token." >&2
             echo "Manual path: the owner creates the tag, then the tag event publishes the image." >&2
             {
-              echo "### 21 auto tag: ошибка"
+              echo "### 050 auto tag: ошибка"
               echo
               echo "Не удалось создать тег \`$VERSION\`: защита тегов отклонила токен."
               echo "Ручной путь: владелец ставит тег, публикацию запускает событие тега."
@@ -169,7 +169,7 @@ jobs:
           fi
           echo "created tag $VERSION on $SHA"
           {
-            echo "### 21 auto tag: тег создан"
+            echo "### 050 auto tag: тег создан"
             echo
             echo "Тег \`$VERSION\` поставлен на \`$SHA\`; запускается прогон публикации."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -181,15 +181,22 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          gh workflow run 01_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
+          gh workflow run 010_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
           echo "release run started for $VERSION"
 
       - name: 21.6 Upload log
+        id: upload_log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
           name: auto-tag-log-${{ github.run_id }}-${{ steps.run.outputs.head_sha }}
           path: ${{ env.AUTO_TAG_LOG }}
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
+
+      - name: 21.7 Artifact quota boundary
+        if: always() && steps.upload_log.outcome == 'failure'
+        run: |
+          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"

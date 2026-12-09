@@ -175,7 +175,7 @@ if [ -n "$fat_off" ]; then
   echo "   FAT listing: $(mdir -b -i "$FAT" :: 2>/dev/null | tr '\n' ' ')"
 
   # Сверка с выбранным вариантом: образ должен содержать файлы варианта
-  # байт-в-байт, иначе сборка молча подставила другую пару (W-15, W-17).
+  # байт-в-байт, иначе сборка молча подставила другую пару (BL-001, BL-003).
   variant="${BOOTLOADER:-author}"
   variant_dir="$HERE/bootloader/$variant"
   if [ -f "$variant_dir/variant.env" ]; then

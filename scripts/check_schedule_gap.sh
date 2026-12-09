@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# check_schedule_gap.sh — проверка пропуска запуска по расписанию (W-49).
+# check_schedule_gap.sh — проверка пропуска запуска по расписанию (RT-014).
 #
 # Использование:
 #   bash scripts/check_schedule_gap.sh <файл-workflow> <предел-часов>
@@ -51,7 +51,7 @@ gap_h=$(( (now_epoch - last_epoch) / 3600 ))
 
 echo "SCHEDULE: last schedule run of $WORKFLOW at $last (${gap_h}h ago, limit ${MAX_GAP}h)"
 if [ "$gap_h" -gt "$MAX_GAP" ]; then
-  echo "GAP: schedule run of $WORKFLOW is overdue by $((gap_h - MAX_GAP))h (W-49)"
+  echo "GAP: schedule run of $WORKFLOW is overdue by $((gap_h - MAX_GAP))h (RT-014)"
   exit 1
 fi
 

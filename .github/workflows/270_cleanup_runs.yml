@@ -1,9 +1,9 @@
-name: 83 cleanup runs
-run-name: 83 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '30' }}/${{ inputs.noise_days || '7' }}
+name: 270 cleanup runs
+run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '30' }}/${{ inputs.noise_days || '7' }}
 
-# Reusable чистка прогонов (W-37–W-40, W-46–W-50). Проект вызывает файл по тегу
-# Канона из своего 83_cleanup_runs.yml или держит копию: контракт проверяется
-# по файлу, совпадение с шаблоном не требуется (W-50, W-54).
+# Reusable чистка прогонов (RT-004–RT-009, RT-010–RT-015). Проект вызывает файл по тегу
+# Канона из своего 270_cleanup_runs.yml или держит копию: контракт проверяется
+# по файлу, совпадение с шаблоном не требуется (RT-015, RT-016).
 # Сроки: успешные success_days (14), неуспешные и требующие разбора failed_days (30),
 # шум — cancelled, skipped, neutral, stale — noise_days (7). Очистка ежедневная.
 # По одному последнему прогону каждого итога на workflow сохраняется всегда.
@@ -135,7 +135,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # Пропуск запуска по расписанию — повод для сообщения (W-49): сравнивается
+      # Пропуск запуска по расписанию — повод для сообщения (RT-014): сравнивается
       # время последнего прогона события `schedule`; ручной запуск его не маскирует.
       # Предел — 24 ч интервала плюс 6 ч допуска на задержку площадки.
       - name: 1.3 Check schedule gap
@@ -144,7 +144,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          reason="$(bash scripts/check_schedule_gap.sh 83_cleanup_runs.yml 30)"
+          reason="$(bash scripts/check_schedule_gap.sh 270_cleanup_runs.yml 30)"
           status=$?
           set -e
           echo "$reason"

@@ -39,7 +39,7 @@ bash 08_uboot_src/scripts/build_uboot.sh
 ```
 
 Нужны `gcc-arm-linux-gnueabihf`, `bison`, `flex`, `libssl-dev`, `bc`, `python3`.
-В CI это делает `68_uboot_build.yml`. Результат — `out/bootloader/`:
+В CI это делает `081_component_uboot.yml`. Результат — `out/bootloader/`:
 `boot.bin`, `u-boot.img`, `uboot.bin`, `u-boot.commit`, `u-boot.version`,
 `sha256sums`.
 
@@ -51,7 +51,7 @@ bash 08_uboot_src/scripts/build_uboot.sh
 - `.config` содержит заявленные символы, `BOOTCOMMAND` попал в `u-boot.img`.
 
 QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит ядро напрямую. Приёмка —
-SD-карта и NAND на реальной плате (W-16, 41 §7.5).
+SD-карта и NAND на реальной плате (BL-002, 41 §7.5).
 
 ## Обновление
 
