@@ -69,8 +69,8 @@ jobs:
           name: inspect-artifact-log-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: ${{ env.INSPECT_LOG }}
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (RT-010).
-          retention-days: 30
+          # Диагностический отчёт — 7 дней (RT-004, T10).
+          retention-days: 7
 
       - name: 1.6 Artifact quota boundary
         if: always() && steps.upload_log.outcome == 'failure'

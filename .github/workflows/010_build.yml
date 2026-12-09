@@ -140,7 +140,8 @@ jobs:
           name: shellcheck-report-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.head.outputs.head_sha }}
           path: ${{ runner.temp }}/shellcheck.txt
           if-no-files-found: warn
-          retention-days: 30
+          # Диагностический отчёт — 7 дней (RT-004, T10).
+          retention-days: 7
 
       - name: 1.5 Artifact quota boundary
         if: always() && steps.upload_report.outcome == 'failure'
@@ -583,8 +584,8 @@ jobs:
             ${{ env.OPENWRT_DIR }}/.config
           if-no-files-found: error
           # Артефакт прогона-источника релиза и последней успешной сборки —
-          # не меньше 90 дней (RT-010); постоянная копия — ассет релиза (RL-003, RT-006).
-          retention-days: 90
+          # не меньше 14 дней (RT-004, T12/T13); постоянная копия — ассет релиза (RL-003, RT-006).
+          retention-days: 14
           # .config — скрытый файл; без этого флага upload-artifact его пропускает
           include-hidden-files: true
 
@@ -605,8 +606,8 @@ jobs:
             ${{ env.OPENWRT_DIR }}/.config
             ${{ env.OPENWRT_DIR }}/logs/
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (RT-010).
-          retention-days: 30
+          # Диагностический отчёт — 7 дней (RT-004, T10).
+          retention-days: 7
           include-hidden-files: true
 
       - name: 2.22 Artifact quota boundary
@@ -672,8 +673,8 @@ jobs:
           name: qemu-serial-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (RT-010).
-          retention-days: 30
+          # Диагностический отчёт — 7 дней (RT-004, T10).
+          retention-days: 7
 
   # Шаг 04 конвейера: публикация GitHub Release из уже собранного образа.
   # Сам ничего не собирает: находит зелёный прогон шагов 01–03 для коммита
