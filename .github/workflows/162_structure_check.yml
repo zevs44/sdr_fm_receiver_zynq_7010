@@ -87,4 +87,5 @@ jobs:
           name: structure-check-${{ steps.head.outputs.head_sha }}
           path: ${{ runner.temp }}/structure-check.txt
           if-no-files-found: warn
-          retention-days: 30
+          # Диагностический отчёт — 7 дней (RT-004, T10).
+          retention-days: 7
