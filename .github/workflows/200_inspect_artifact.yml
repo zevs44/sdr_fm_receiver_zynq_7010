@@ -1,4 +1,4 @@
-name: 67 inspect artifact
+name: 200 inspect artifact
 
 # Разовая инспекция готового образа из указанного прогона: показать права
 # на /myscripts и состав rootfs. Запускается вручную, в конвейер не входит.
@@ -61,11 +61,18 @@ jobs:
           grep -E 'etc/init.d/(fmradio|audiosrc)$' listing.txt || true
 
       - name: 1.5 Upload log
+        id: upload_log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
           name: inspect-artifact-log-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: ${{ env.INSPECT_LOG }}
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
+
+      - name: 1.6 Artifact quota boundary
+        if: always() && steps.upload_log.outcome == 'failure'
+        run: |
+          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"

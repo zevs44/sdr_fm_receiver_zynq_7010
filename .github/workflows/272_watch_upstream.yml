@@ -1,10 +1,10 @@
-name: 85 watch upstream
-run-name: 85 watch upstream · daily
+name: 272 watch upstream
+run-name: 272 watch upstream · daily
 
 # Раз в сутки проверяет, не вышел ли новый стабильный релиз OpenWrt.
 # Если вышел — обновляет .openwrt-version и запускает сборку.
 # Чаще раза в сутки не нужно: стабильные релизы OpenWrt выходят редко,
-# задержка до суток не влияет на результат (W-48).
+# задержка до суток не влияет на результат (RT-013).
 
 on:
   schedule:
@@ -14,10 +14,10 @@ on:
 permissions:
   contents: write
   actions: write
-  issues: write   # сообщение о падении (W-49)
+  issues: write   # сообщение о падении (RT-014)
 
 # Один запуск за раз: два параллельных обновления .openwrt-version дали бы
-# конфликт контекстов (W-26).
+# конфликт контекстов (RT-002).
 concurrency:
   group: watch-upstream
   cancel-in-progress: false
@@ -28,7 +28,7 @@ concurrency:
 env:
   OPENWRT_REPO: openwrt/openwrt
   VERSION_FILE: .openwrt-version
-  BUILD_WORKFLOW: 01_build.yml
+  BUILD_WORKFLOW: 010_build.yml
   WATCH_LOG: ${{ github.workspace }}/watch-upstream.log
   # только стабильные теги вида v25.12.6; rc и -snapshot отбрасываются
   STABLE_TAG_REGEX: '^v[0-9]+\.[0-9]+\.[0-9]+$'
@@ -43,7 +43,7 @@ jobs:
       - name: 1.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Пропуск запуска по расписанию — повод для сообщения (W-49): сравнивается
+      # Пропуск запуска по расписанию — повод для сообщения (RT-014): сравнивается
       # время последнего прогона события `schedule`; ручной запуск его не маскирует.
       # Предел — 24 ч интервала плюс 6 ч допуска на задержку площадки.
       - name: 1.2 Check schedule gap
@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          reason="$(bash scripts/check_schedule_gap.sh 85_watch_upstream.yml 30)"
+          reason="$(bash scripts/check_schedule_gap.sh 272_watch_upstream.yml 30)"
           status=$?
           set -e
           echo "$reason"
@@ -157,7 +157,7 @@ jobs:
           exec > >(tee -a "$WATCH_LOG") 2>&1
           gh run watch "${{ steps.build.outputs.run_id }}" \
             --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
-          # Версия закрепляется только после успешной сборки (W-15): иначе
+          # Версия закрепляется только после успешной сборки (BL-001): иначе
           # сломанная версия остаётся в main и ломает следующие сборки.
           echo "${{ steps.latest.outputs.tag }}" > "$VERSION_FILE"
           git config user.name  "zevs44"
@@ -185,11 +185,18 @@ jobs:
           fi
 
       - name: 9.2 upload log
+        id: upload_log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
           name: watch-upstream-log-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: ${{ env.WATCH_LOG }}
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
+
+      - name: 9.3 Artifact quota boundary
+        if: always() && steps.upload_log.outcome == 'failure'
+        run: |
+          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"

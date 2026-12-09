@@ -1,7 +1,7 @@
-name: 01 build
+name: 010 build
 # Вариант загрузчика виден в заголовке прогона: ручной запуск задаёт его
 # входом, push-сборка берёт репозиторную переменную.
-run-name: 01 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
+run-name: 010 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
 
 # Единый конвейер: 01 lint → 02 build → 03 qemu smoke → 04 release.
 # Каждая джоба — шаг конвейера, сбои видны по номеру в списке прогона.
@@ -56,14 +56,14 @@ on:
       - ".openwrt-version"
       - "CHANGELOG.md"
       - "release_notes.json"
-      - ".github/workflows/01_build.yml"
+      - ".github/workflows/010_build.yml"
     tags: ["v*"]
 
 concurrency:
   # На main идущую сборку не отменяем: она длится ~1,5 ч и содержит артефакт
   # образа; новая постановка того же варианта встанет в очередь. На ветках
   # отмена безопасна. Прогон по тегу не отменяем никогда: это публикация релиза.
-  # Вариант загрузчика входит в группу (W-26, W-68): author и mainline
+  # Вариант загрузчика входит в группу (RT-002, WF-007): author и mainline
   # собираются одновременно, и ручной author не вытесняется пушем mainline.
   group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
@@ -90,15 +90,12 @@ env:
   # ломает 03 qemu smoke. Проверка — шаг 3.2; образ раннера закреплён ниже.
   QEMU_MACHINE: xilinx-zynq-a9
   DEFAULT_JOBS: "4"
-  ACTIONLINT_VERSION: "1.7.12"
-  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-  # Версия shellcheck закреплена (W-33): пакетный менеджер образа её не задаёт.
-  # Смена версии — отдельный коммит с прогоном конвейера (W-36).
-  SHELLCHECK_VERSION: "0.10.0"
-  SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
+  # Версии анализаторов закреплены в scripts/linters.json (BL-008): пакетный
+  # менеджер образа версию не задаёт. Смена версии — отдельный коммит с прогоном
+  # конвейера (BL-011).
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v3.47.5
+  STANDARDS_REF: v4.9.3
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -120,16 +117,12 @@ jobs:
       - name: 1.3 shellcheck
         run: |
           set -euo pipefail
-          url="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
-          curl -fsSL -o /tmp/shellcheck.tar.xz "$url"
-          echo "${SHELLCHECK_SHA256}  /tmp/shellcheck.tar.xz" | sha256sum -c -
-          tar -xJf /tmp/shellcheck.tar.xz -C /tmp
-          sudo install -m 0755 "/tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
-          shellcheck --version
-          # -P SCRIPTDIR: относительные source разрешаются от каталога скрипта (W-34).
+          LINTERS_CONFIG=scripts/linters.json node scripts/fetch_linters.js
+          .claude/tools/shellcheck --version
+          # -P SCRIPTDIR: относительные source разрешаются от каталога скрипта (BL-009).
           # Уровень style: проверяются error, warning, info и style; любое
-          # замечание останавливает сборку (W-35).
-          shellcheck -P SCRIPTDIR -S style \
+          # замечание останавливает сборку (BL-010).
+          .claude/tools/shellcheck -P SCRIPTDIR -S style \
             scripts/*.sh \
             files/myscripts/*.sh \
             files/etc/uci-defaults/* \
@@ -139,27 +132,30 @@ jobs:
             2>&1 | tee "${RUNNER_TEMP}/shellcheck.txt"
 
       - name: 1.4 Upload shellcheck report
+        id: upload_report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
           name: shellcheck-report-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ steps.head.outputs.head_sha }}
           path: ${{ runner.temp }}/shellcheck.txt
           if-no-files-found: warn
           retention-days: 30
 
-      - name: 1.5 actionlint
+      - name: 1.5 Artifact quota boundary
+        if: always() && steps.upload_report.outcome == 'failure'
         run: |
-          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL -o /tmp/actionlint.tgz "$url"
-          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tgz" | sha256sum -c -
-          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
-          /tmp/actionlint -color
+          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 1.6 actionlint
+        run: |
+          .claude/tools/actionlint -color
 
       # Канон читается в CI токеном STANDARDS_TOKEN: репозиторий правил
       # приватный. Проверяются тексты, имена, ссылки, сообщения скриптов,
       # документация и структура workflow. check_workflows вернулся после
-      # исправления ошибки Канона #123 в v3.39.0 (W-79, имя артефакта).
-      - name: 1.6 Canon checks
+      # исправления ошибки Канона #123 в v3.39.0 (WF-009, имя артефакта).
+      - name: 1.7 Canon checks
         env:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
         run: |
@@ -198,7 +194,7 @@ jobs:
           fi
           echo "value=$tag" >> "$GITHUB_OUTPUT"
           # Сокращённый коммит прогона: его несут имена диагностических
-          # артефактов (W-79).
+          # артефактов (WF-009).
           echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "OpenWrt: $tag"
 
@@ -464,7 +460,7 @@ jobs:
           exit $rc
 
       # Имя образа формирует OpenWrt, коммита в нём нет; семь знаков коммита
-      # делают файл однозначно сопоставимым с прогоном (W-45). Потребители
+      # делают файл однозначно сопоставимым с прогоном (WC-004). Потребители
       # ищут по маске (*sdcard*.img.gz, *.img.gz), правок не требуется.
       - name: 2.15 Tag image with commit
         if: success() && inputs.package == ''
@@ -587,7 +583,7 @@ jobs:
             ${{ env.OPENWRT_DIR }}/.config
           if-no-files-found: error
           # Артефакт прогона-источника релиза и последней успешной сборки —
-          # не меньше 90 дней (W-46); постоянная копия — ассет релиза (W-22, W-39).
+          # не меньше 90 дней (RT-010); постоянная копия — ассет релиза (RL-003, RT-006).
           retention-days: 90
           # .config — скрытый файл; без этого флага upload-artifact его пропускает
           include-hidden-files: true
@@ -607,7 +603,7 @@ jobs:
             ${{ env.OPENWRT_DIR }}/.config
             ${{ env.OPENWRT_DIR }}/logs/
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
           include-hidden-files: true
 
@@ -669,17 +665,17 @@ jobs:
           name: qemu-serial-${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
           path: serial.log
           if-no-files-found: ignore
-          # Диагностический отчёт — 30 дней (W-46).
+          # Диагностический отчёт — 30 дней (RT-010).
           retention-days: 30
 
   # Шаг 04 конвейера: публикация GitHub Release из уже собранного образа.
   # Сам ничего не собирает: находит зелёный прогон шагов 01–03 для коммита
   # тега, скачивает артефакт sdcard-*, считает SHA-256 и прикладывает образ,
-  # контрольную сумму и размер ассетами (W-22).
+  # контрольную сумму и размер ассетами (RL-003).
   #
   #   git tag v1.1.0 && git push origin v1.1.0           — по тегу
-  #   gh workflow run 01_build.yml -f tag=v1.1.0           — вручную
-  #   gh workflow run 01_build.yml -f release_run_id=<id>    — из прогона
+  #   gh workflow run 010_build.yml -f tag=v1.1.0           — вручную
+  #   gh workflow run 010_build.yml -f release_run_id=<id>    — из прогона
   release:
     name: 04 release
     # Зависимость выстроена для порядка: на прогоне ветки шаги 02–03 идут до
@@ -695,7 +691,7 @@ jobs:
       contents: write   # создание релиза и загрузка файла
       actions: read     # поиск прогона и скачивание артефакта
     env:
-      BUILD_WORKFLOW: 01_build.yml
+      BUILD_WORKFLOW: 010_build.yml
       ARTIFACT_PATTERN: sdcard-*
 
     steps:
@@ -775,7 +771,7 @@ jobs:
             echo "ERROR: run $run_id is not successful ($conclusion)" >&2
             exit 1
           fi
-          # W-20: коммит прогона-источника сверяется с коммитом тега всегда,
+          # RL-001: коммит прогона-источника сверяется с коммитом тега всегда,
           # в том числе при явно переданном release_run_id.
           if [ "$head" != "$TAG_SHA" ]; then
             echo "ERROR: run $run_id belongs to commit $head, not to tag $TAG_SHA" >&2
@@ -799,16 +795,16 @@ jobs:
             exit 1
           fi
           echo "IMG=$img" >> "$GITHUB_ENV"
-          # W-22: сумма и размер прикладываются ассетами; имена — без каталога,
+          # RL-003: сумма и размер прикладываются ассетами; имена — без каталога,
           # чтобы файлы читались рядом с образом.
           ( cd "$(dirname "$img")" && sha256sum "$(basename "$img")" ) > artifacts/SHA256SUMS
           ( cd "$(dirname "$img")" && stat -c '%s %n' "$(basename "$img")" ) > artifacts/SIZE.txt
           cat artifacts/SHA256SUMS artifacts/SIZE.txt
           ls -l "$img"
 
-      # W-56–W-60: текст заметок живёт в CHANGELOG.md продукта; конвейер
+      # RN-001–RN-005: текст заметок живёт в CHANGELOG.md продукта; конвейер
       # подставляет только машинные данные — таблицу артефактов по маркеру
-      # `<!-- release-artifacts -->` и строку Source-Run (W-47).
+      # `<!-- release-artifacts -->` и строку Source-Run (RT-012).
       - name: 4.5 Build release notes
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -817,7 +813,7 @@ jobs:
           VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
           if [ ! -f CHANGELOG.md ]; then
-            echo "ERROR: CHANGELOG.md is missing; the release notes come from it (W-59)." >&2
+            echo "ERROR: CHANGELOG.md is missing; the release notes come from it (RN-004)." >&2
             exit 1
           fi
           # Раздел версии — от строки «## <тег>» до следующего заголовка второго уровня.
@@ -833,7 +829,7 @@ jobs:
             inside { print }
           ' CHANGELOG.md > notes-body.md
           if [ ! -s notes-body.md ]; then
-            echo "ERROR: CHANGELOG.md has no section for $TAG (W-59)." >&2
+            echo "ERROR: CHANGELOG.md has no section for $TAG (RN-004)." >&2
             exit 1
           fi
           if ! grep -q '<!-- release-artifacts -->' notes-body.md; then
@@ -841,7 +837,7 @@ jobs:
             exit 1
           fi
           size="$(wc -c < "$IMG" | tr -d ' ')"
-          # T-15: в русском тексте разряды разделяются пробелами.
+          # TX-019: в русском тексте разряды разделяются пробелами.
           size_ru="$(printf '%s' "$size" | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1 \2/;ta')"
           sha="$(cut -d' ' -f1 artifacts/SHA256SUMS)"
           name="$(basename "$IMG")"
@@ -879,7 +875,7 @@ jobs:
             echo "- source: ${SOURCE_EN:-unknown}"
           } >> artifacts-en.md
           # Порядок блоков задаёт release_notes.json: первый маркер — русский,
-          # второй — английский (W-57).
+          # второй — английский (RN-002).
           awk -v ru=artifacts-ru.md -v en=artifacts-en.md '
             index($0, "<!-- release-artifacts -->") {
               n += 1
@@ -890,8 +886,8 @@ jobs:
             }
             { print }
           ' notes-body.md > release-notes.md
-          # W-47: прогон-источник фиксируется в теле релиза до публикации;
-          # по этой строке чистка сохраняет его артефакт (W-37, W-40).
+          # RT-012: прогон-источник фиксируется в теле релиза до публикации;
+          # по этой строке чистка сохраняет его артефакт (RT-004, RT-009).
           {
             echo
             echo "Source-Run: $RUN_ID"
