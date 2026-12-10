@@ -6,6 +6,8 @@
 # прогон. Публикацию запускает явный workflow_dispatch — он исключение из этого
 # правила. Прогон публикации тоже завершается успешно, но сюда не попадает:
 # проверяется `workflow_run.event == "push"`.
+# Тег подписанный (CS-003): ключ из секрета TAG_SIGNING_KEY, публичная часть —
+# в `.github/allowed_signers`; ключ без пароля, иначе подпись не создастся.
 name: 050 auto tag
 
 on:
@@ -145,36 +147,70 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: 21.4 Create the tag
+      - name: 21.4 Set up tag signing
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          TAG_SIGNING_KEY: ${{ secrets.TAG_SIGNING_KEY }}
+        run: |
+          exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
+          if [ -z "$TAG_SIGNING_KEY" ]; then
+            echo "ERROR: TAG_SIGNING_KEY secret is missing." >&2
+            echo "Manual path: the owner signs the tag with the SSH key (CS-003)." >&2
+            {
+              echo "### 050 auto tag: ошибка"
+              echo
+              echo "Секрет \`TAG_SIGNING_KEY\` не задан: подписанный тег не создан."
+              echo "Добавьте ключ подписи в секреты или поставьте тег вручную (CS-003)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$TAG_SIGNING_KEY" > "$HOME/.ssh/tag_signing_key"
+          chmod 600 "$HOME/.ssh/tag_signing_key"
+          git config user.name "zevs44"
+          git config user.email "54039751+zevs44@users.noreply.github.com"
+          git config gpg.format ssh
+          git config user.signingkey "$HOME/.ssh/tag_signing_key"
+
+      - name: 21.5 Create the signed tag
+        if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        env:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
         run: |
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          # Легковесная ссылка на коммит: отдельный объект тега не нужен.
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null; then
+          # Подписанный аннотированный тег (CS-003): ключ из секрета, отправка
+          # токеном чекаута. Событие от токена второй прогон не запускает;
+          # публикацию запускает шаг 21.6 явно.
+          if ! git tag -s "$VERSION" -m "zynq-pcm5102 $VERSION" "$SHA"; then
+            echo "ERROR: cannot sign tag $VERSION; check TAG_SIGNING_KEY." >&2
+            exit 1
+          fi
+          if ! git push origin "refs/tags/$VERSION"; then
             # RL-008: отказ защиты тегов называет ручной путь.
-            echo "ERROR: cannot create tag $VERSION; tag protection may reject the token." >&2
+            echo "ERROR: cannot push tag $VERSION; tag protection may reject the token." >&2
             echo "Manual path: the owner creates the tag, then the tag event publishes the image." >&2
             {
               echo "### 050 auto tag: ошибка"
               echo
-              echo "Не удалось создать тег \`$VERSION\`: защита тегов отклонила токен."
+              echo "Не удалось отправить тег \`$VERSION\`: защита тегов отклонила токен."
               echo "Ручной путь: владелец ставит тег, публикацию запускает событие тега."
             } >> "$GITHUB_STEP_SUMMARY"
+            git tag -d "$VERSION" >/dev/null 2>&1 || true
             exit 1
           fi
-          echo "created tag $VERSION on $SHA"
+          if [ "$(git cat-file -t "refs/tags/$VERSION")" != "tag" ]; then
+            echo "ERROR: tag $VERSION is not an annotated signed tag." >&2
+            exit 1
+          fi
+          echo "created signed tag $VERSION on $SHA"
           {
             echo "### 050 auto tag: тег создан"
             echo
-            echo "Тег \`$VERSION\` поставлен на \`$SHA\`; запускается прогон публикации."
+            echo "Подписанный тег \`$VERSION\` поставлен на \`$SHA\`; запускается прогон публикации."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 21.5 Start the release run
+      - name: 21.6 Start the release run
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -184,7 +220,7 @@ jobs:
           gh workflow run 010_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
           echo "release run started for $VERSION"
 
-      - name: 21.6 Upload log
+      - name: 21.7 Upload log
         id: upload_log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,7 +232,7 @@ jobs:
           # Диагностический отчёт — 7 дней (RT-004, T10).
           retention-days: 7
 
-      - name: 21.7 Artifact quota boundary
+      - name: 21.8 Artifact quota boundary
         if: always() && steps.upload_log.outcome == 'failure'
         run: |
           echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
