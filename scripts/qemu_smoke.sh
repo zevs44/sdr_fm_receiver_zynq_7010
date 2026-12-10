@@ -265,8 +265,11 @@ fi
 printf 'TOTAL pass=%s fail=%s skip=0\n' "$pass" "$fail"
 if [ "$fail" -eq 0 ]; then
   printf '%s: system booted, diagnostics reported no FAIL\n' PASS
+  # OW-005: наблюдаемый итог первого запуска — отдельная строка рядом с RESULT (BG-001).
+  echo "BOOT: PASS"
   echo "RESULT: PASS"
   exit 0
 fi
+echo "BOOT: FAIL"
 echo "RESULT: FAIL"
 exit 1
