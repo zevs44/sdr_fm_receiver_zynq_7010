@@ -91,7 +91,7 @@ env:
   KEEP_VERSIONS: ${{ inputs.keep_versions || '2' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
   FREE_SPACE: ${{ inputs.free_space || 'false' }}
-  STANDARDS_REF: v4.10.1
+  STANDARDS_REF: v4.11.0
   STANDARDS_REF_INPUT: ${{ inputs.standards_ref }}
   GH_TOKEN: ${{ github.token }}
 
@@ -217,3 +217,43 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::error::$message"
           exit 1
+
+  # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
+  # Секреты и персональные данные не выводятся.
+  summary:
+    name: 99 summary
+    if: always()
+    needs: [cleanup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 9.9 summary
+        env:
+          SUMMARY_INPUTS: ${{ toJSON(inputs) }}
+          SUMMARY_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo "## $GITHUB_WORKFLOW"
+            echo
+            echo "| Поле | Значение |"
+            echo "|---|---|"
+            echo "| Событие | $GITHUB_EVENT_NAME |"
+            echo "| Ref | $GITHUB_REF_NAME |"
+            echo "| Коммит | ${GITHUB_SHA::7} |"
+            echo "| Автор | $GITHUB_ACTOR |"
+            echo "| Прогон | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
+            echo
+            echo "### Задания"
+            echo
+            echo "| Задание | Итог |"
+            echo "|---|---|"
+            echo "$SUMMARY_NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+            if [ "$SUMMARY_INPUTS" != "{}" ] && [ "$SUMMARY_INPUTS" != "null" ] && [ -n "$SUMMARY_INPUTS" ]; then
+              echo
+              echo "### Параметры запуска"
+              echo
+              echo "| Параметр | Значение |"
+              echo "|---|---|"
+              echo "$SUMMARY_INPUTS" | jq -r 'to_entries[] | "| \(.key) | \(.value) |"'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
