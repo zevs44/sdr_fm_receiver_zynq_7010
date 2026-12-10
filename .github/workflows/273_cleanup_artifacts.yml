@@ -37,6 +37,11 @@ on:
         required: false
         default: "false"
         type: string
+      standards_ref:
+        description: "Canon version or ref; empty = the pinned default (Q293)"
+        required: false
+        default: ""
+        type: string
     secrets:
       standards_token:
         description: "Token to clone private Canon"
@@ -65,6 +70,10 @@ on:
         description: "true = delete unprotected artifacts early (RT-028 quota exception)"
         required: false
         default: "false"
+      standards_ref:
+        description: "Canon version or ref; empty = the pinned default (Q293)"
+        required: false
+        default: ""
 
 permissions:
   actions: write
@@ -82,7 +91,8 @@ env:
   KEEP_VERSIONS: ${{ inputs.keep_versions || '2' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
   FREE_SPACE: ${{ inputs.free_space || 'false' }}
-  STANDARDS_REF: v4.10.0
+  STANDARDS_REF: v4.10.1
+  STANDARDS_REF_INPUT: ${{ inputs.standards_ref }}
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -122,7 +132,8 @@ jobs:
             echo "SCRIPTS=scripts" >> "$GITHUB_ENV"
             echo "canon checkout: scripts from repository"
           else
-            gh repo clone zevs44/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"
+            ref="${STANDARDS_REF_INPUT:-$STANDARDS_REF}"
+            gh repo clone zevs44/ai-standards .standards -- --depth 1 --branch "$ref"
             echo "SCRIPTS=.standards/scripts" >> "$GITHUB_ENV"
           fi
 
@@ -149,11 +160,60 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          title="Cleanup artifacts failed"
-          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
-          body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body"
+          # Issues в форке выключены: уведомление публикуется в Summary рана (RT-014).
+          {
+            echo "### Cleanup artifacts failed"
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::cleanup artifacts failed"
+
+      - name: 9.2 schedule gap
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_WORKFLOW: 273_cleanup_artifacts.yml
+          SCHEDULE_HOURS: "24"
+          SCHEDULE_TOLERANCE_HOURS: "6"
+        run: |
+          set -euo pipefail
+          last="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty')"
+          limit_hours="$(( SCHEDULE_HOURS + SCHEDULE_TOLERANCE_HOURS ))"
+          if [ -z "$last" ]; then
+            created="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW" \
+              --jq '.created_at // empty')"
+            if [ -n "$created" ]; then
+              created_epoch="$(date -u -d "$created" +%s)"
+              now_epoch="$(date -u +%s)"
+              age_hours="$(( (now_epoch - created_epoch) / 3600 ))"
+              if [ "$age_hours" -le "$limit_hours" ]; then
+                echo "schedule gap: workflow ${age_hours}h old, ok"
+                exit 0
+              fi
+              message="no schedule runs found, workflow ${age_hours}h old"
+            else
+              message="no schedule runs found"
+            fi
           else
-            gh issue create --title "$title" --body "$body"
+            last_epoch="$(date -u -d "$last" +%s)"
+            now_epoch="$(date -u +%s)"
+            gap_hours="$(( (now_epoch - last_epoch) / 3600 ))"
+            if [ "$gap_hours" -le "$limit_hours" ]; then
+              echo "schedule gap: ${gap_hours}h, ok"
+              exit 0
+            fi
+            message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
           fi
+          # Issues в форке выключены: уведомление публикуется в Summary рана (RT-014).
+          {
+            echo "### Cleanup artifacts schedule gap"
+            echo
+            echo "Workflow: $SCHEDULE_WORKFLOW; $message"
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$message"
+          exit 1
