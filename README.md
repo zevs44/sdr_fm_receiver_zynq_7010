@@ -28,7 +28,6 @@ full RDS protocol stack are all dedicated hardware.
 - [Software / Linux integration](#software--linux-integration)
 - [Software pipeline (mpx_stream, csdr/csdr2, redsea)](#software-pipeline-mpx_stream-csdrcsdr2-redsea)
 - [Getting started](#getting-started)
-- [License](#license)
 
 ## Features
 
@@ -763,8 +762,3 @@ the common cases:
 4. Set `CONTROLS` (`0x18`) to unmute and enable the features you want, and
    read `STATUS` (`0x10`) / the RDS registers to monitor reception.
 
-
-## License
-
-The repository is marked UNLICENSED: see [`LICENSE`](LICENSE). Third-party
-binaries keep their original licenses.
