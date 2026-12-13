@@ -28,7 +28,6 @@ full RDS protocol stack are all dedicated hardware.
 - [Software / Linux integration](#software--linux-integration)
 - [Software pipeline (mpx_stream, csdr/csdr2, redsea)](#software-pipeline-mpx_stream-csdrcsdr2-redsea)
 - [Getting started](#getting-started)
-- [Исключения именования (naming exceptions)](#исключения-именования-naming-exceptions)
 - [License](#license)
 
 ## Features
@@ -764,34 +763,6 @@ the common cases:
 4. Set `CONTROLS` (`0x18`) to unmute and enable the features you want, and
    read `STATUS` (`0x10`) / the RDS registers to monitor reception.
 
-
-## Исключения именования (naming exceptions)
-
-Реестр исключений репозитория (EX-003). Причины и границы записей E1–E11 заданы
-в Каноне `ai-standards` и здесь не повторяются (EX-006).
-
-### Исключения проекта
-
-| № | Исключение | Почему | Границы |
-|---|---|---|---|
-| — | Исключений проекта нет | имена приведены к NM-001–NM-004 | — |
-
-### Ссылки на исключения Канона
-
-| Запись | Где в репозитории |
-|---|---|
-| E2 | `packages/` — пакеты автора, имена как в исходном репозитории |
-| E4 | `files/uEnv.txt`, `bootloader/*/u-boot.img` — имена заданы U-Boot |
-| E5 | `files/etc/uci-defaults/` — путь задан OpenWrt |
-
-### Соответствие `.namingignore`
-
-| Путь или шаблон | Строка реестра |
-|---|---|
-| packages/ | E2 |
-| files/etc/uci-defaults/ | E5 |
-| files/uEnv.txt | E4 |
-| bootloader/*/u-boot.img | E4 |
 
 ## License
 
