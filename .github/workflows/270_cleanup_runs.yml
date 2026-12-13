@@ -1,15 +1,15 @@
 name: 270 cleanup runs
-run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '21' }}/${{ inputs.noise_days || '7' }}
+run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '14' }}/${{ inputs.noise_days || '5' }}
 
 # Reusable чистка прогонов (RT-004–RT-009, RT-031). Проект вызывает файл по тегу
 # Канона из своего 270_cleanup_runs.yml или держит копию: контракт проверяется
 # по файлу, совпадение с шаблоном не требуется (RT-015).
 # Сроки — таблица RT-004: успешные success_days (14, T05), неуспешные и требующие
-# разбора failed_days (21, T06), шум — cancelled, skipped, neutral, stale —
-# noise_days (7, T04). Очистка ежедневная.
+# разбора failed_days (14, T06), шум — cancelled, skipped, neutral, stale —
+# noise_days (5, T04). Очистка ежедневная.
 # По одному последнему прогону каждого итога на workflow сохраняется всегда,
 # но защита действует только у действующих workflow: прогоны снятых имён чистятся
-# по T09 (7 дней) независимо от итога (RT-031).
+# по T09 (5 дней) независимо от итога (RT-031).
 # Прогоны по тегам, прогоны с записью Source-Run в теле релиза (включая черновик)
 # и прогоны-источники релизов не удаляются. Без списка релизов очистка завершается
 # ошибкой. Прежние имена days и fail_days приняты как синонимы один выпуск.
@@ -30,12 +30,12 @@ on:
       failed_days:
         description: "Keep failed and review runs, days"
         required: false
-        default: "21"
+        default: "14"
         type: string
       noise_days:
         description: "Keep cancelled, skipped, neutral and stale runs, days"
         required: false
-        default: "7"
+        default: "5"
         type: string
       dry_run:
         description: "true = show only, delete nothing"
@@ -67,11 +67,11 @@ on:
       failed_days:
         description: "Keep failed and review runs, days"
         required: false
-        default: "21"
+        default: "14"
       noise_days:
         description: "Keep cancelled, skipped, neutral and stale runs, days"
         required: false
-        default: "7"
+        default: "5"
       dry_run:
         description: "true = show only, delete nothing"
         required: false
@@ -97,8 +97,8 @@ concurrency:
 env:
   TARGET_WORKFLOW: ${{ inputs.workflow || 'all' }}
   SUCCESS_DAYS: ${{ inputs.success_days || inputs.days || '14' }}
-  FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '21' }}
-  NOISE_DAYS: ${{ inputs.noise_days || '7' }}
+  FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '14' }}
+  NOISE_DAYS: ${{ inputs.noise_days || '5' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
   WINDOW_DAYS: "30"
   MAX_REQUESTS: "200"

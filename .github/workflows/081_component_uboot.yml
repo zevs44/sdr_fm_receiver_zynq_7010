@@ -83,9 +83,9 @@ jobs:
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
-          # Артефакт Компонента до публикации — 7 дней (RT-004, T14);
+          # Артефакт Компонента до публикации — 5 дней (RT-004, T14);
           # постоянная копия — Release (RT-019).
-          retention-days: 7
+          retention-days: 5
 
       - name: 1.6 Upload the NAND pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,8 +99,8 @@ jobs:
             08_uboot_src/out/bootloader/sha256sums
             08_uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
-          # Артефакт Компонента до публикации — 7 дней (RT-004, T14).
-          retention-days: 7
+          # Артефакт Компонента до публикации — 5 дней (RT-004, T14).
+          retention-days: 5
 
       - name: 2.1 Publish the release
         if: inputs.release

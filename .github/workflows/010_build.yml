@@ -95,7 +95,7 @@ env:
   # конвейера (BL-011).
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
   # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v4.11.0
+  STANDARDS_REF: v5.4.0
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -160,13 +160,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
         run: |
-          gh repo clone zevs44/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"
-          node .standards/scripts/check_text_style.js .
-          node .standards/scripts/check_names.js .
-          node .standards/scripts/check_refs.js .
-          node .standards/scripts/check_scripts.js .
-          node .standards/scripts/check_docs.js .
-          node .standards/scripts/check_workflows.js .
+          set -euo pipefail
+          if ! gh repo clone zevs44-org/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"; then
+            {
+              echo "### Canon clone failed"
+              echo
+              echo "Канон приватный: проверьте секрет STANDARDS_TOKEN — доступ к zevs44-org/ai-standards и срок действия."
+              echo "Прогон: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "ERROR: cannot clone Canon; check STANDARDS_TOKEN (RT-016)" >&2
+            exit 1
+          fi
+          # CP-016, CP-021: код 3 — проверка не выполнялась (пропуск), не замечание.
+          status=0
+          for check in check_text_style check_names check_refs check_scripts check_docs check_workflows; do
+            code=0
+            node ".standards/scripts/${check}.js" . || code=$?
+            case "$code" in
+              0) ;;
+              3) echo "SKIP: ${check} (CP-021)" ;;
+              *) status=1 ;;
+            esac
+          done
+          exit "$status"
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
