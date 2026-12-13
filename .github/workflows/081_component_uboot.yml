@@ -1,7 +1,7 @@
 name: 081 component uboot
 run-name: 081 component uboot · U-Boot ${{ inputs.version || 'pinned' }}
 
-# Собирает пару mainline U-Boot из 08_uboot_src по закреплённому commit:
+# Собирает пару mainline U-Boot из uboot_src по закреплённому commit:
 # SPL boot.bin, u-boot.img для SD и uboot.bin для NAND (RT-017, роль 081).
 # QEMU загрузчик не проверяет: qemu_smoke.sh грузит ядро напрямую. Приёмка —
 # только на плате: SD-карта и запасная карта с парой author (BL-002, 41 §7.5).
@@ -50,7 +50,7 @@ jobs:
       - name: 1.2 Resolve the pin
         id: pin
         run: |
-          . 08_uboot_src/config/uboot.env
+          . uboot_src/config/uboot.env
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
           commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
           # Артефакты пары относятся к коммиту U-Boot; то же значение под
@@ -69,19 +69,19 @@ jobs:
             gcc-arm-linux-gnueabihf bison flex libssl-dev bc python3
 
       - name: 1.4 Build the pair
-        run: bash 08_uboot_src/scripts/build_uboot.sh
+        run: bash uboot_src/scripts/build_uboot.sh
 
       - name: 1.5 Upload the SD pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-sd
           path: |
-            08_uboot_src/out/bootloader/boot.bin
-            08_uboot_src/out/bootloader/u-boot.img
-            08_uboot_src/out/bootloader/uboot.commit
-            08_uboot_src/out/bootloader/uboot.version
-            08_uboot_src/out/bootloader/sha256sums
-            08_uboot_src/out/bootloader/SIZE.txt
+            uboot_src/out/bootloader/boot.bin
+            uboot_src/out/bootloader/u-boot.img
+            uboot_src/out/bootloader/uboot.commit
+            uboot_src/out/bootloader/uboot.version
+            uboot_src/out/bootloader/sha256sums
+            uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
           # Артефакт Компонента до публикации — 5 дней (RT-004, T14);
           # постоянная копия — Release (RT-019).
@@ -92,12 +92,12 @@ jobs:
         with:
           name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-nand
           path: |
-            08_uboot_src/out/bootloader/boot.bin
-            08_uboot_src/out/bootloader/uboot.bin
-            08_uboot_src/out/bootloader/uboot.commit
-            08_uboot_src/out/bootloader/uboot.version
-            08_uboot_src/out/bootloader/sha256sums
-            08_uboot_src/out/bootloader/SIZE.txt
+            uboot_src/out/bootloader/boot.bin
+            uboot_src/out/bootloader/uboot.bin
+            uboot_src/out/bootloader/uboot.commit
+            uboot_src/out/bootloader/uboot.version
+            uboot_src/out/bootloader/sha256sums
+            uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
           # Артефакт Компонента до публикации — 5 дней (RT-004, T14).
           retention-days: 5
@@ -108,7 +108,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OVERWRITE: ${{ inputs.overwrite }}
         run: |
-          version="$(tr -d '[:space:]' < 08_uboot_src/out/bootloader/uboot.version)"
+          version="$(tr -d '[:space:]' < uboot_src/out/bootloader/uboot.version)"
           tag="uboot-v$version"
           exists="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
           if [ -n "$exists" ] && [ "$OVERWRITE" != "true" ]; then
@@ -117,13 +117,13 @@ jobs:
           fi
           if [ -n "$exists" ]; then
             gh release upload "$tag" \
-              08_uboot_src/out/bootloader/boot.bin \
-              08_uboot_src/out/bootloader/u-boot.img \
-              08_uboot_src/out/bootloader/uboot.bin \
-              08_uboot_src/out/bootloader/sha256sums
-            08_uboot_src/out/bootloader/SIZE.txt \
-              08_uboot_src/out/bootloader/uboot.commit \
-              08_uboot_src/out/bootloader/uboot.version \
+              uboot_src/out/bootloader/boot.bin \
+              uboot_src/out/bootloader/u-boot.img \
+              uboot_src/out/bootloader/uboot.bin \
+              uboot_src/out/bootloader/sha256sums
+            uboot_src/out/bootloader/SIZE.txt \
+              uboot_src/out/bootloader/uboot.commit \
+              uboot_src/out/bootloader/uboot.version \
               --clobber --repo "$GITHUB_REPOSITORY"
             exit 0
           fi
@@ -131,19 +131,19 @@ jobs:
           {
             echo "U-Boot $version для Antminer S9 (linear mainline pair)."
             echo
-            echo "- commit: $(cat 08_uboot_src/out/bootloader/uboot.commit)"
+            echo "- commit: $(cat uboot_src/out/bootloader/uboot.commit)"
             echo "- SPL boot.bin: один на SD и NAND"
             echo "- проверено: сборка и статические контракты; QEMU загрузчик не проверяет"
             echo "- приёмка на плате обязательна: SD и NAND (01_docs/41 §7.5)"
           } > "$notes"
           gh release create "$tag" \
-            08_uboot_src/out/bootloader/boot.bin \
-            08_uboot_src/out/bootloader/u-boot.img \
-            08_uboot_src/out/bootloader/uboot.bin \
-            08_uboot_src/out/bootloader/sha256sums
-            08_uboot_src/out/bootloader/SIZE.txt \
-            08_uboot_src/out/bootloader/uboot.commit \
-            08_uboot_src/out/bootloader/uboot.version \
+            uboot_src/out/bootloader/boot.bin \
+            uboot_src/out/bootloader/u-boot.img \
+            uboot_src/out/bootloader/uboot.bin \
+            uboot_src/out/bootloader/sha256sums
+            uboot_src/out/bootloader/SIZE.txt \
+            uboot_src/out/bootloader/uboot.commit \
+            uboot_src/out/bootloader/uboot.version \
             --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.

@@ -90,13 +90,13 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 идёт по встроенным значениям и `uEnv.txt` с карты, а `uboot_env` пишется
 для совместимости с парой автора при восстановлении.
 
-Рецепт сборки — `08_uboot_src/` (GPL-2.0, атрибуция atlantian в его `README.md`).
+Рецепт сборки — `uboot_src/` (GPL-2.0, атрибуция atlantian в его `README.md`).
 Пара пересобирается workflow `081 component uboot`; постоянная копия — релиз
 `uboot-v2026.10`.
 
 Источник пары — артефакты прогона `081 component uboot` `47533699893` (`#68`),
-собранные из `08_uboot_src/config/uboot.env` (commit `5508406…`) скриптом
-`08_uboot_src/scripts/build_uboot.sh`; контрольные суммы — `sha256sums`.
+собранные из `uboot_src/config/uboot.env` (commit `5508406…`) скриптом
+`uboot_src/scripts/build_uboot.sh`; контрольные суммы — `sha256sums`.
 Прежняя пара (`47334304735`, `#4`) заменена пересборкой без префикса
 `AtlANTian` в сообщениях SPL.
 

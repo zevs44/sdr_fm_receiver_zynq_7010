@@ -57,7 +57,7 @@ jobs:
             files/etc/uci-defaults/* \
             files/etc/rc.button/* \
             files/etc/hotplug.d/button/* \
-            08_uboot_src/scripts/*.sh \
+            uboot_src/scripts/*.sh \
             2>&1 | tee "${RUNNER_TEMP}/structure-check.txt"
 
       - name: 1.4 actionlint
