@@ -25,7 +25,7 @@ MD5_FSBL=cd91ce4084b5a93c1399a772c9774a99     # fe ff ff ea — начало FSB
 MD5_UIMAGE=5f17afccbf287522dacddc0d09e4e03f   # 27 05 19 56 — uImage
 MD5_FIT=51ac24e042ded1e5a13eed50d144d16b      # d0 0d fe ed — FIT
 MD5_GZIP=5b25786f919872ca265a821a845567c0     # 1f 8b — gzip
-# Смещения U-Boot в разделе `uboot` (08_uboot_src/config/nand_layout.env):
+# Смещения U-Boot в разделе `uboot` (uboot_src/config/nand_layout.env):
 # primary/redundant и размер слота. SPL читает primary, при сбое — redundant.
 UBOOT_PRIMARY_OFFS=0x80000
 UBOOT_REDUND_OFFS=0x1C0000

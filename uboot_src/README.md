@@ -29,13 +29,13 @@
 - `config/nand_layout.env` — раскладка NAND платы: разделы, размер слота U-Boot.
 
 Commit закреплён; обновление — отдельный коммит `config/uboot.env`, прогон
-`68 uboot build` и новая приёмка на плате (Q68, Q77). Автоматически версия
+`081 component uboot` и новая приёмка на плате (Q68, Q77). Автоматически версия
 не меняется.
 
 ## Запуск
 
 ```bash
-bash 08_uboot_src/scripts/build_uboot.sh
+bash uboot_src/scripts/build_uboot.sh
 ```
 
 Нужны `gcc-arm-linux-gnueabihf`, `bison`, `flex`, `libssl-dev`, `bc`, `python3`.
@@ -56,7 +56,7 @@ SD-карта и NAND на реальной плате (BL-002, 41 §7.5).
 ## Обновление
 
 1. Изменить `UBOOT_VERSION` и `UBOOT_COMMIT` в `config/uboot.env`.
-2. Прогнать `68 uboot build`; при успехе — приёмка на плате по `41` §7.5.
+2. Прогнать `081 component uboot`; при успехе — приёмка на плате по `41` §7.5.
 3. Закоммитить пару в `bootloader/mainline/` (после приёмки) и обновить
    `sha256sums` варианта.
 

@@ -3,7 +3,7 @@
 # build_uboot.sh — сборка пары mainline U-Boot для Antminer S9.
 #
 # Использование:
-#   bash 08_uboot_src/scripts/build_uboot.sh
+#   bash uboot_src/scripts/build_uboot.sh
 #
 # Вход: config/uboot.env (закреплённый commit), config/nand_layout.env.
 # Выход: out/bootloader/{boot.bin,u-boot.img,uboot.bin,uboot.commit,
