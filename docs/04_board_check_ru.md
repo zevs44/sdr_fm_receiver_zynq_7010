@@ -123,9 +123,12 @@ mtd list
 
 ### Через SSH
 
+Замените `192.168.1.50` на адрес платы: имя узла — `owrt-zynq7010-XXXX`,
+адрес показывает маршрутизатор.
+
 ```sh
-ssh root@<адрес-платы> '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
-scp root@<адрес-платы>:/tmp/run_diag_board.log ./run_diag_board.log
+ssh root@192.168.1.50 '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
+scp root@192.168.1.50:/tmp/run_diag_board.log ./run_diag_board.log
 ```
 
 ### Через LuCI
