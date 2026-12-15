@@ -124,9 +124,12 @@ A UART log (PuTTY, `All session output`) keeps the same text in full.
 
 ### Over SSH
 
+Replace `192.168.1.50` with the board address: the hostname is
+`owrt-zynq7010-XXXX`, and the router shows the leased address.
+
 ```sh
-ssh root@<board-address> '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
-scp root@<board-address>:/tmp/run_diag_board.log ./run_diag_board.log
+ssh root@192.168.1.50 '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.log'
+scp root@192.168.1.50:/tmp/run_diag_board.log ./run_diag_board.log
 ```
 
 ### Over LuCI
