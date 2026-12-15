@@ -3,3 +3,5 @@ packages/
 files/etc/uci-defaults/
 files/uEnv.txt
 bootloader/*/u-boot.img
+# Имя файла уведомлений задано правилом RN-014 (THIRD_PARTY_NOTICES.md): регистр обязателен.
+THIRD_PARTY_NOTICES.md
