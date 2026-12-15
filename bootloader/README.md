@@ -137,6 +137,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 Из корня репозитория:
 
+<!-- refscheck: allow -->
 ```bash
 # контрольные суммы всех входных двоичных файлов сразу
 sha256sum -c scripts/expected_artifacts.sha256
