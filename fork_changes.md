@@ -247,6 +247,7 @@ FIT; NAND-загрузчик 2016.03 читает своё окружение и
 
 ## 7. Как посмотреть различия
 
+<!-- refscheck: allow -->
 ```bash
 git log --oneline upstream/main..main      # коммиты поверх автора
 git diff upstream/main --stat              # затронутые файлы

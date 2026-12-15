@@ -107,6 +107,7 @@ fw_printenv            # без ошибок; до записи NAND значе�
 
 ## Локальная сборка
 
+<!-- refscheck: allow -->
 ```bash
 # 1. дерево OpenWrt нужной версии
 git clone --depth 1 -b "$(cat .openwrt-version)" https://github.com/openwrt/openwrt.git openwrt
