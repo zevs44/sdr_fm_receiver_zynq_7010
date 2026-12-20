@@ -4,23 +4,23 @@
 (W-59); машинный блок артефактов подставляет конвейер по маркеру
 `<!-- release-artifacts -->`. Языки и происхождение — `release_notes.json`.
 
-## v1.0.1 — 2026-12-06
+## v1.0.1 — 2026-12-20
 
 ### OpenWrt для Antminer S9, v1.0.1 (Русский)
 
-> Образ OpenWrt 25.12.6 для контрольной платы Antminer S9 (Zynq-7010).
+> Образ OpenWrt 25.12.7 для контрольной платы Antminer S9 (Zynq-7010).
 
 #### Замена выпуска
 
-Заменяет публикацию `v1.0.1` от 2026-12-05. Она изъята 2026-12-06: тег стоял
-на коммите `4d53352`, а образ был собран из `420205d`. Новый образ собран
-из коммита тега `15e47c4` и прошёл проверки заново; в образе уточнено
-сообщение диагностики при загрузке с карты. Заметки переписаны: назван автор
-прошивки, уточнены разделы загрузки, диагностики и установки.
+Заменяет публикацию `v1.0.1` от 2026-12-06. Она изъята 2026-12-20: тег не был
+подписан ключом проекта, а образ собран на устаревшей базе OpenWrt 25.12.6.
+Новый образ собран на OpenWrt 25.12.7 из коммита тега, тег подписан ключом
+проекта, сборка и проверки в конвейере пройдены заново. Заметки обновлены:
+названа база сборки 25.12.7, уточнён состав проверок.
 
 #### Кратко
 
-Первый публичный выпуск. OpenWrt 25.12.6 не поддерживает эту плату: в сборке
+Первый публичный выпуск. OpenWrt 25.12.7 не поддерживает эту плату: в сборке
 используются доработки платы из прошивки автора
 ([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
 и его 19 пакетов; образ из них собирает этот проект. Система загружается с карты microSD или
@@ -31,7 +31,7 @@
 
 #### Ключевые изменения
 
-- Поддержка платы Antminer S9 в OpenWrt 25.12.6: Ethernet, NAND, microSD,
+- Поддержка платы Antminer S9 в OpenWrt 25.12.7: Ethernet, NAND, microSD,
   UART и светодиоды.
 - Собственный загрузчик U-Boot 2026.10: загрузка с карты microSD и из NAND.
 - Установка системы во внутреннюю NAND с проверкой записанных секций чтением.
@@ -106,19 +106,20 @@
 
 **Проверено**
 
-- Сборка и проверки образа в конвейере.
+- Сборка и проверки образа в конвейере: `01 lint`, `02 build`, `03 qemu smoke`.
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
-- На реальной плате (образ `b28a4b1`): загрузка с карты и из NAND собственным
-  загрузчиком, диагностика `46/0/2` с карты и `43/0/5` из NAND, установка
-  в NAND (37 с, запись проверена чтением), кнопки и их события в UART, карта,
-  вставленная во время работы, температура, воспроизведение звука.
+- На реальной плате проверен предыдущий образ `b28a4b1` (OpenWrt 25.12.6):
+  загрузка с карты и из NAND собственным загрузчиком, диагностика `46/0/2`
+  с карты и `43/0/5` из NAND, установка в NAND (37 с, запись проверена
+  чтением), кнопки и их события в UART, карта, вставленная во время работы,
+  температура, воспроизведение звука.
 - Набор evals Канона не прогнан: сценарии проверяют инструменты Стандартов,
   а не образ.
 
 **Не проверено**
 
-- Образ `15e47c4` на реальной плате: входной набор тот же, что у проверенного
-  `b28a4b1`; отличается только время сборки.
+- Образ на OpenWrt 25.12.7 на реальной плате: проверка на плате не выполнялась
+  (решение владельца 20.12.2026); проверены только сборка и QEMU.
 - Собственный битстрим FPGA: образ использует штатный битстрим автора.
 - Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
   на устройстве ALSA.
@@ -138,7 +139,7 @@
 
 #### База сборки
 
-OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
+OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 
 #### Полная история
 
@@ -150,20 +151,20 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 ### OpenWrt for the Antminer S9, v1.0.1 (English)
 
-> OpenWrt 25.12.6 image for the Antminer S9 control board (Zynq-7010).
+> OpenWrt 25.12.7 image for the Antminer S9 control board (Zynq-7010).
 
 #### Release replacement
 
-Replaces the `v1.0.1` publication of 2026-12-05. It was withdrawn on 2026-12-06:
-the tag pointed to commit `4d53352` while the image was built from `420205d`.
-The new image is built from the tag commit `15e47c4` and passed the checks
-again; the image now clarifies the diagnostics message when booting from the
-SD card. The notes were rewritten: the firmware author is named and the boot,
-diagnostics and installation sections are clarified.
+Replaces the `v1.0.1` publication of 2026-12-06. It was withdrawn on 2026-12-20:
+the tag was not signed with the project key and the image was built on the
+outdated OpenWrt 25.12.6 base. The new image is built on OpenWrt 25.12.7 from
+the tag commit, the tag is signed with the project key and the pipeline checks
+were passed again. The notes are updated: the build base is 25.12.7 and the
+verification scope is clarified.
 
 #### Summary
 
-The first public release. OpenWrt 25.12.6 does not support this board: the build
+The first public release. OpenWrt 25.12.7 does not support this board: the build
 uses the board support from the author's firmware
 ([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
 and the author's 19 packages; this project builds the image from them. The system boots from a microSD card or from
@@ -174,7 +175,7 @@ system is running. GitHub Actions builds and checks the image.
 
 #### Key changes
 
-- Antminer S9 board support in OpenWrt 25.12.6: Ethernet, NAND, microSD, UART
+- Antminer S9 board support in OpenWrt 25.12.7: Ethernet, NAND, microSD, UART
   and LEDs.
 - The project's own U-Boot 2026.10: boots from a microSD card and from NAND.
 - NAND installation with read-back verification of every written section.
@@ -247,18 +248,18 @@ JP3 in 0. NAND installation —
 
 **Checked**
 
-- The image build and checks in the pipeline.
+- The image build and checks in the pipeline: `01 lint`, `02 build`, `03 qemu smoke`.
 - A QEMU boot with diagnostics: `RESULT: PASS`.
-- On the real board (image `b28a4b1`): boot from the card and from NAND with
-  the project's own bootloader, diagnostics `46/0/2` from the card and `43/0/5`
-  from NAND, NAND installation (37 s, write verified by read-back), buttons and
-  their UART events, a card inserted while the system runs, temperature and
-  sound playback.
+- On the real board, the previous image `b28a4b1` (OpenWrt 25.12.6) was checked:
+  boot from the card and from NAND with the project's own bootloader,
+  diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND installation
+  (37 s, write verified by read-back), buttons and their UART events, a card
+  inserted while the system runs, temperature and sound playback.
 
 **Not checked**
 
-- Image `15e47c4` on the real board: the build inputs are the same as in the
-  checked `b28a4b1`; only the build time differs.
+- The OpenWrt 25.12.7 image on the real board: board verification was not
+  performed (owner decision 2026-12-20); only the build and QEMU are checked.
 - The project's own FPGA bitstream: the image uses the author's stock bitstream.
 - Sound on the PCM5102 analog output: the check covers playback on the ALSA
   device only.
@@ -278,7 +279,7 @@ own build of U-Boot 2026.10 (mainline). The fork delta — `fork_changes.md`.
 
 #### Build base
 
-OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
+OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 
 #### Full history
 
