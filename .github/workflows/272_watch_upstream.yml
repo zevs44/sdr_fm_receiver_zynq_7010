@@ -59,6 +59,7 @@ jobs:
           node "$WATCH_SCRIPT" . > watch_report.md
           code=$?
           set -e
+          summary="$(mktemp)"
           {
             echo "### Сверка версий: текущая и последняя"
             echo
@@ -74,15 +75,17 @@ jobs:
               echo "Файл watch_versions.txt не создан: скрипт не передал текущие и последние версии."
             fi
             echo
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f watch_report.md ]; then
-            cat watch_report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
+            if [ -f watch_report.md ]; then
+              cat watch_report.md
+            fi
+          } > "$summary"
           if [ "$code" -eq 0 ]; then
-            echo "upstream versions are current" >> "$GITHUB_STEP_SUMMARY"
+            echo "upstream versions are current" >> "$summary"
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$code" -ne 10 ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
             echo "ERROR: watch script finished with code $code (RT-034)" >&2
             exit 1
           fi
@@ -90,11 +93,14 @@ jobs:
           if [ -f watch_patches.txt ] && ! grep -q '^FAIL|' watch_patches.txt; then
             echo "patches_ok=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "### update found" >> "$GITHUB_STEP_SUMMARY"
-          echo >> "$GITHUB_STEP_SUMMARY"
-          echo "| Вид | Имя | Закреплённая | Доступная | Источник |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### update found"
+            echo
+            echo "| Вид | Имя | Закреплённая | Доступная | Источник |"
+            echo "|---|---|---|---|---|"
+          } >> "$summary"
           if [ ! -f watch_updates.txt ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
             echo "ERROR: watch_updates.txt is missing while update is found (RT-034)" >&2
             exit 1
           fi
@@ -102,7 +108,7 @@ jobs:
             [ -n "$kind" ] || continue
             [ -n "$name" ] || continue
             [ -n "$version" ] || continue
-            echo "| $kind | \`$name\` | \`$current\` | \`$version\` | $source |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| $kind | \`$name\` | \`$current\` | \`$version\` | $source |" >> "$summary"
             title="[update] [$kind]: $name $version"
             key="[update] [$kind]: $name"
             existing="$(gh issue list --state open --search "$key in:title" --json number --jq '.[0].number // empty')"
@@ -126,15 +132,16 @@ jobs:
           Запустить workflow 272_watch_upstream.yml вручную. Ключ дедупликации: $key
           EOF
           )
-            echo "- $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "- $title" >> "$summary"
             if [ "$DRY_RUN" = "true" ]; then
-              echo "DRY-RUN: issue is not created: $title" >> "$GITHUB_STEP_SUMMARY"
+              echo "DRY-RUN: issue is not created: $title" >> "$summary"
             elif [ -n "$existing" ]; then
               gh issue comment "$existing" --body "$body" || exit 1
             else
               gh issue create --title "$title" --body "$body" --label "kind:task" --label update --type Task || exit 1
             fi
           done < watch_updates.txt
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 2.2 trigger build
         id: build
