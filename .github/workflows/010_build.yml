@@ -94,8 +94,8 @@ env:
   # менеджер образа версию не задаёт. Смена версии — отдельный коммит с прогоном
   # конвейера (BL-011).
   # Версия Канона для проверок в CI: клон читается токеном STANDARDS_TOKEN.
-  # Обновляется вместе с .standards.version проекта.
-  STANDARDS_REF: v5.4.0
+  # Значение — репозиторная переменная STANDARDS_REF, равная .standards.version (WF-024).
+  STANDARDS_REF: ${{ vars.STANDARDS_REF }}
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
@@ -104,7 +104,7 @@ jobs:
   # минута проверки не пускает 90-минутную сборку с заведомо битым входом.
   lint:
     name: 01 lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: 1.1 Checkout
@@ -159,13 +159,22 @@ jobs:
       - name: 1.7 Canon checks
         env:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
           set -euo pipefail
-          if ! gh repo clone zevs44-org/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"; then
+          if [ -z "$STANDARDS_REPO" ]; then
+            echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+            exit 1
+          fi
+          if [ -z "$STANDARDS_REF" ]; then
+            echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
+            exit 1
+          fi
+          if ! gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"; then
             {
               echo "### Canon clone failed"
               echo
-              echo "Канон приватный: проверьте секрет STANDARDS_TOKEN — доступ к zevs44-org/ai-standards и срок действия."
+              echo "Канон приватный: проверьте секрет STANDARDS_TOKEN — доступ к ${STANDARDS_REPO} и срок действия."
               echo "Прогон: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             } >> "$GITHUB_STEP_SUMMARY"
             echo "ERROR: cannot clone Canon; check STANDARDS_TOKEN (RT-016)" >&2
@@ -191,14 +200,36 @@ jobs:
     # Сборка — только для веток. Прогон по тегу приходит ради шага 04,
     # а ручной запуск с входом релиза (tag/release_run_id) — тоже без сборки.
     if: ${{ github.ref_type != 'tag' && inputs.release_run_id == '' && inputs.tag == '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 330
 
     steps:
       - name: 2.1 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 2.2 Resolve OpenWrt tag
+      # BL-029: до сборки на раннере переменной (WF-020) проверяется готовность
+      # раннера. Скрипт берётся из клона Канона; на hosted-раннере шаг пропускается.
+      - name: 2.2 runner check
+        if: vars.RUNNER_LABEL == 'self-hosted'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STANDARDS_REPO" ]; then
+            echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+            exit 1
+          fi
+          if [ -z "$STANDARDS_REF" ]; then
+            echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
+            exit 1
+          fi
+          rm -rf .standards
+          gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+          ./.standards/scripts/runner_diag.sh --check
+
+      - name: 2.3 Resolve OpenWrt tag
         id: tag
         run: |
           tag="${{ inputs.openwrt_tag }}"
@@ -215,7 +246,7 @@ jobs:
           echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "OpenWrt: $tag"
 
-      - name: 2.3 Resolve build parallelism
+      - name: 2.4 Resolve build parallelism
         id: jobs
         run: |
           jobs="${{ inputs.jobs }}"
@@ -229,7 +260,7 @@ jobs:
           echo "value=$jobs" >> "$GITHUB_OUTPUT"
           echo "make parallelism: $jobs (nproc $(nproc))"
 
-      - name: 2.4 Show build constants
+      - name: 2.5 Show build constants
         run: |
           echo "repository : $OPENWRT_REPO"
           echo "directory  : $OPENWRT_DIR"
@@ -237,14 +268,14 @@ jobs:
           echo "tag        : ${{ steps.tag.outputs.value }}"
           echo "jobs        : ${{ steps.jobs.outputs.value }}"
 
-      - name: 2.5 Free disk space
+      - name: 2.6 Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
                       /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo apt-get clean
           df -h / | tail -1
 
-      - name: 2.6 Install build dependencies
+      - name: 2.7 Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -255,7 +286,7 @@ jobs:
 
       # Ловит битый коммит, порчу переводов строк и подмену двоичных файлов
       # до 90-минутной сборки.
-      - name: 2.7 Verify input artifacts
+      - name: 2.8 Verify input artifacts
         run: |
           sha256sum -c scripts/expected_artifacts.sha256
           gzip -t bitstream/system.bit.gz
@@ -267,18 +298,18 @@ jobs:
           fi
           echo "input artifacts verified"
 
-      - name: 2.8 Clone OpenWrt
+      - name: 2.9 Clone OpenWrt
         run: |
           git clone --depth 1 -b "${{ steps.tag.outputs.value }}" \
             "$OPENWRT_REPO" "$OPENWRT_DIR"
 
-      - name: 2.9 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
+      - name: 2.10 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/apply.sh "./$OPENWRT_DIR"
 
       # Патчи могли лечь частично: сверяем, что затронуты ожидаемые файлы.
-      - name: 2.10 Audit patch layer
+      - name: 2.11 Audit patch layer
         run: |
           cd "$OPENWRT_DIR"
           git diff --stat
@@ -342,12 +373,12 @@ jobs:
 
       # `make defconfig` молча выбрасывает неразрешившиеся символы: без этой
       # проверки образ собирается без нужных пакетов и CI остаётся зелёным.
-      - name: 2.11 Verify config and packages
+      - name: 2.12 Verify config and packages
         run: |
           bash scripts/check_packages.sh "./$OPENWRT_DIR" configs/required_packages.txt
           bash scripts/check_config.sh "./$OPENWRT_DIR" configs/zynq_antminer_s9.config
 
-      - name: 2.12 Restore ccache
+      - name: 2.13 Restore ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # тот же каталог, что и CCACHE_DIR ниже: раньше кэш сохранялся из
@@ -357,7 +388,7 @@ jobs:
           restore-keys: |
             ccache-${{ steps.tag.outputs.value }}-
 
-      - name: 2.13 Download sources
+      - name: 2.14 Download sources
         timeout-minutes: 90
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -377,7 +408,7 @@ jobs:
             exit 1
           fi
 
-      - name: 2.14 Build
+      - name: 2.15 Build
         timeout-minutes: 300
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -479,7 +510,7 @@ jobs:
       # Имя образа формирует OpenWrt, коммита в нём нет; семь знаков коммита
       # делают файл однозначно сопоставимым с прогоном (WC-004). Потребители
       # ищут по маске (*sdcard*.img.gz, *.img.gz), правок не требуется.
-      - name: 2.15 Tag image with commit
+      - name: 2.16 Tag image with commit
         if: success() && inputs.package == ''
         run: |
           set -euo pipefail
@@ -498,7 +529,7 @@ jobs:
           fi
 
       # Проверка не только «файл существует», но и «образ работоспособен».
-      - name: 2.16 Verify image
+      - name: 2.17 Verify image
         if: success() && inputs.package == ''
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
@@ -506,7 +537,7 @@ jobs:
           bash scripts/check_kernel_config.sh "./$OPENWRT_DIR"
           bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
-      - name: 2.17 Collect build info
+      - name: 2.18 Collect build info
         if: always()
         env:
           # без этого `ccache -s` читает ~/.ccache и всегда показывает ноль
@@ -563,7 +594,7 @@ jobs:
       # а мы отлаживаем именно падения: без этого шага каждая повторная сборка
       # начинается с нуля. Ключ уникален для прогона, restore-keys в шаге
       # «Restore ccache» находит самый свежий по префиксу.
-      - name: 2.18 Save ccache
+      - name: 2.19 Save ccache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -571,7 +602,7 @@ jobs:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ steps.tag.outputs.value }}-${{ github.run_id }}
 
-      - name: 2.19 Show failing logs
+      - name: 2.20 Show failing logs
         if: failure()
         run: |
           echo "===== tail of build.log ====="
@@ -588,7 +619,7 @@ jobs:
             find logs -name '*.txt' -size +0 2>/dev/null | head -20
           fi
 
-      - name: 2.20 Upload image
+      - name: 2.21 Upload image
         if: success() && inputs.package == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -607,7 +638,7 @@ jobs:
 
       # Логи нужны и при успехе: без базовой линии не с чем сравнивать,
       # а build.log — единственное место, куда ушёл весь вывод make world.
-      - name: 2.21 Upload build logs
+      - name: 2.22 Upload build logs
         id: upload_build_logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -626,7 +657,7 @@ jobs:
           retention-days: 7
           include-hidden-files: true
 
-      - name: 2.22 Artifact quota boundary
+      - name: 2.23 Artifact quota boundary
         if: always() && steps.upload_build_logs.outcome == 'failure'
         run: |
           echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
@@ -640,7 +671,7 @@ jobs:
     if: ${{ github.ref_type != 'tag' && inputs.release_run_id == '' && inputs.tag == '' && inputs.package == '' }}
     # Образ раннера не закрепляется: метка ubuntu-26.04 недоступна в actionlint.
     # Машина QEMU проверяется по константе QEMU_MACHINE в шаге 3.2.
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 25
 
     steps:
@@ -709,7 +740,7 @@ jobs:
     # только образ, прошедший проверку образа и QEMU в своём прогоне.
     needs: [lint, qemu]
     if: ${{ !cancelled() && needs.lint.result != 'failure' && inputs.package == '' && (github.ref_type == 'tag' || inputs.tag != '' || inputs.release_run_id != '') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: write   # создание релиза и загрузка файла
@@ -950,7 +981,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [lint, build, qemu, release]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

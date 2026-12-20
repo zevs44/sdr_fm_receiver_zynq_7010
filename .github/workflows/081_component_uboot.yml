@@ -37,7 +37,7 @@ concurrency:
 jobs:
   build:
     name: 68.1 build pair
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       UBOOT_VERSION_OVERRIDE: ${{ inputs.version }}
@@ -68,10 +68,33 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc-arm-linux-gnueabihf bison flex libssl-dev bc python3
 
-      - name: 1.4 Build the pair
+      # BL-029: до сборки на раннере переменной (WF-020) проверяется готовность
+      # раннера. Скрипт берётся из клона Канона; на hosted-раннере шаг пропускается.
+      - name: 1.4 runner check
+        if: vars.RUNNER_LABEL == 'self-hosted'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_REF: ${{ vars.STANDARDS_REF }}
+          STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STANDARDS_REPO" ]; then
+            echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+            exit 1
+          fi
+          if [ -z "$STANDARDS_REF" ]; then
+            echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
+            exit 1
+          fi
+          rm -rf .standards
+          gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+          ./.standards/scripts/runner_diag.sh --check
+
+      - name: 1.5 Build the pair
         run: bash uboot_src/scripts/build_uboot.sh
 
-      - name: 1.5 Upload the SD pair
+      - name: 1.6 Upload the SD pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-sd
@@ -87,7 +110,7 @@ jobs:
           # постоянная копия — Release (RT-019).
           retention-days: 5
 
-      - name: 1.6 Upload the NAND pair
+      - name: 1.7 Upload the NAND pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-nand
@@ -152,7 +175,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary
