@@ -68,12 +68,16 @@ jobs:
           .claude/tools/actionlint -color 2>&1 | tee -a "${RUNNER_TEMP}/structure-check.txt"
 
       - name: 1.5 Canon checks
-        if: env.STANDARDS_TOKEN != ''
         env:
           STANDARDS_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
           set -euo pipefail
+          if [ -z "$STANDARDS_TOKEN" ]; then
+            echo "SKIP: STANDARDS_TOKEN is not set; Canon checks were not executed (CP-021)" \
+              | tee -a "${RUNNER_TEMP}/structure-check.txt"
+            exit 0
+          fi
           if [ -z "$STANDARDS_REF" ]; then
             echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
             exit 1
@@ -98,13 +102,7 @@ jobs:
           done
           exit "$status"
 
-      - name: 1.6 skip without token
-        if: env.STANDARDS_TOKEN == ''
-        run: |
-          echo "SKIP: STANDARDS_TOKEN is not set; Canon checks were not executed (CP-021)" \
-            | tee -a "${RUNNER_TEMP}/structure-check.txt"
-
-      - name: 1.7 upload report
+      - name: 1.6 upload report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
