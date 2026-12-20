@@ -11,20 +11,25 @@ which skips the checks that need the FPGA and NAND.
 
 **Contents**
 
-- [Requirements](#requirements)
-- [Checks at a glance](#checks-at-a-glance)
-- [Testing a new image on a card that was used before](#testing-a-new-image-on-a-card-that-was-used-before)
-- [Running it](#running-it)
-- [Reading the output](#reading-the-output)
-- [PS LED defaults](#ps-led-defaults)
-- [Checking buttons S1 and S2](#checking-buttons-s1-and-s2)
-- [Logging of custom commands](#logging-of-custom-commands)
-- [NAND install and boot from NAND](#nand-install-and-boot-from-nand)
-- [Checking the second bootloader copy](#checking-the-second-bootloader-copy)
-- [Transferring the log](#transferring-the-log)
-- [Limits](#limits)
+- [1. Requirements](#1-requirements)
+- [2. Checks at a glance](#2-checks-at-a-glance)
+- [3. Testing a new image on a card that was used before](#3-testing-a-new-image-on-a-card-that-was-used-before)
+- [4. Running it](#4-running-it)
+  - [4.1 Before boot: U-Boot](#41-before-boot-u-boot)
+  - [4.2 Over UART](#42-over-uart)
+  - [4.3 Over SSH](#43-over-ssh)
+  - [4.4 Over LuCI](#44-over-luci)
+  - [4.5 Parameters](#45-parameters)
+- [5. Reading the output](#5-reading-the-output)
+- [6. PS LED defaults](#6-ps-led-defaults)
+- [7. Checking buttons S1 and S2](#7-checking-buttons-s1-and-s2)
+- [8. Logging of custom commands](#8-logging-of-custom-commands)
+- [9. NAND install and boot from NAND](#9-nand-install-and-boot-from-nand)
+- [10. Checking the second bootloader copy](#10-checking-the-second-bootloader-copy)
+- [11. Transferring the log](#11-transferring-the-log)
+- [12. Limits](#12-limits)
 
-## Requirements
+## 1. Requirements
 
 - The `/myscripts` directory and the `run_diag_board.sh` script are part of the
   image.
@@ -38,7 +43,7 @@ On the first boot the image sets mode `777` on the directory and the script
 directory are left alone: the image adds `run_diag_board.sh`,
 `run_b4_prereqs.sh` and `run_read_temperature.sh`.
 
-## Checks at a glance
+## 2. Checks at a glance
 
 | Group | Check | Expected result | In QEMU |
 |---|---|---|---|
@@ -75,7 +80,7 @@ directory are left alone: the image adds `run_diag_board.sh`,
 | Services | `mympd` is running, port 8080 listens, `mpc status` answers | the myMPD web interface and MPD work | `SKIP` |
 | b4 (optional) | binary, `/etc/b4/b4.json`, init script, `nft_queue` module | b4 is installed and running; `SKIP` when it is not installed | `SKIP` |
 
-## Testing a new image on a card that was used before
+## 3. Testing a new image on a card that was used before
 
 Writing a new image does not always remove the overlay — the layer of changes on
 top of the image. On this board it lives in the free space of the SD card. If an
@@ -92,11 +97,11 @@ The command also removes the configuration: network settings, MAC and hostname
 are created anew on the first boot. A new card does not need this step. Do not
 run it on a system whose settings you want to keep.
 
-## Running it
+## 4. Running it
 
 Check the bootloader first, then the system.
 
-### Before boot: U-Boot
+### 4.1 Before boot: U-Boot
 
 The bootloader stage is not covered by the script. Interrupt autoboot with any key
 and run:
@@ -113,7 +118,7 @@ mtd list
 Expected: `DRAM: … 1 GiB` or `512 MiB`; in `fatls` — the expected files,
 including `system.bit.gz`.
 
-### Over UART
+### 4.2 Over UART
 
 ```sh
 /myscripts/run_diag_board.sh
@@ -122,7 +127,7 @@ including `system.bit.gz`.
 The output goes to the console and to `/tmp/run_diag_board.log` at the same time.
 A UART log (PuTTY, `All session output`) keeps the same text in full.
 
-### Over SSH
+### 4.3 Over SSH
 
 Replace `192.168.1.50` with the board address: the hostname is
 `owrt-zynq7010-XXXX`, and the router shows the leased address.
@@ -132,14 +137,14 @@ ssh root@192.168.1.50 '/myscripts/run_diag_board.sh --log /tmp/run_diag_board.lo
 scp root@192.168.1.50:/tmp/run_diag_board.log ./run_diag_board.log
 ```
 
-### Over LuCI
+### 4.4 Over LuCI
 
 `System` → `Commands` → `DIAG: board check` (or `DIAG: board check with
 sound`). The buttons are created by `/etc/uci-defaults/91_board_scripts` on the
 first boot. The `TEMP: board temperature` button prints the XADC die temperature
 from `/myscripts/run_read_temperature.sh`.
 
-### Parameters
+### 4.5 Parameters
 
 | Parameter | Meaning |
 |---|---|
@@ -150,7 +155,7 @@ from `/myscripts/run_read_temperature.sh`.
 | `--full` | add the full `dmesg` and `logread` |
 | `-h`, `--help` | short help |
 
-## Reading the output
+## 5. Reading the output
 
 ```
 PASS  system: OpenWrt 25.12.6
@@ -169,7 +174,7 @@ RESULT: FAIL
 The `TOTAL` and `RESULT` lines are the machine-readable summary; the pipeline
 makes its decision on them.
 
-## PS LED defaults
+## 6. PS LED defaults
 
 All three PS LEDs are off after the first boot. `s9:red:inner` is wired
 active-low, but the rule for the user is the same: `brightness=1` turns it on,
@@ -201,7 +206,7 @@ brightness is overwritten. Turn the trigger off first:
 `echo none > /sys/class/leds/s9:red:usr/trigger`. The first-boot setup
 `/etc/uci-defaults/98_antminer_leds` already sets `trigger=none` for all three.
 
-## Checking buttons S1 and S2
+## 7. Checking buttons S1 and S2
 
 Both buttons are declared in the hardware description as `gpio-keys`.
 `gpio-button-hotplug` delivers events, and `/etc/hotplug.d/button/00_log` writes
@@ -227,7 +232,7 @@ and reports as `vendor`.
    `FAIL buttons: gpio-keys node is missing` or `FAIL buttons: ...00_log is
    missing`.
 
-## Logging of custom commands
+## 8. Logging of custom commands
 
 The wrapper `/usr/libexec/antminer/run_logged` runs a command and writes two
 syslog lines: `luci-command: start: <name>` before the command and
@@ -291,7 +296,7 @@ An entry that bypasses the wrapper is printed with its section name:
 persistent logging is configured. `logread -f` follows the log live. Commands
 typed in the console outside the wrapper are not logged by it.
 
-## NAND install and boot from NAND
+## 9. NAND install and boot from NAND
 
 The check above only verifies that writing is possible. The install is a separate
 step. It needs the image written to an SD card (`build.md`, «Запись на карту»)
@@ -323,7 +328,7 @@ The installer writes the NAND bootloader `uboot.bin`; `u-boot.img` is used only
 for booting from the SD card. A steady red LED does not show the failing stage:
 it stays lit while the processor has not reached the console.
 
-## Checking the second bootloader copy
+## 10. Checking the second bootloader copy
 
 The installer writes the bootloader twice: the main copy at the start of the
 `uboot` partition (`/dev/mtd1`), the backup at offset `0x140000`. The install
@@ -359,7 +364,7 @@ with on-die ECC correction, and it must match the file byte for byte. If `cmp`
 printed `differ`, the copy differs or the OOB key is wrong: repeat
 `nand_install --yes` and check the install log.
 
-## Transferring the log
+## 11. Transferring the log
 
 - Over the network: `scp` from `/tmp` or from `/myscripts` when `--log` points
   there.
@@ -367,7 +372,7 @@ printed `differ`, the copy differs or the OOB key is wrong: repeat
   then `cp /tmp/run_diag_board.log /mnt/sd/` and `umount /mnt/sd`.
 - The UART log is the file the terminal writes; it holds the same output.
 
-## Limits
+## 12. Limits
 
 The check does not cover the FPGA, NAND or electrical levels: those parts are
 verified on the real board only, and no action is required. Below is what is not

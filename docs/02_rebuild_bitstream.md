@@ -23,8 +23,8 @@ JTAG adapter.
 - [7. Building](#7-building)
 - [8. Flashing without JTAG](#8-flashing-without-jtag)
 - [9. Flashing over JTAG (optional)](#9-flashing-over-jtag-optional)
-- [10. Common problems](#10-common-problems)
-- [11. Where this fork expects the bitstream](#11-where-this-fork-expects-the-bitstream)
+- [10. Where this fork expects the bitstream](#10-where-this-fork-expects-the-bitstream)
+- [11. Common problems](#11-common-problems)
 
 ## 1. When a rebuild is required
 
@@ -111,7 +111,7 @@ set_property IOSTANDARD LVCMOS33 [get_ports <port_name>]
 net you want to expose. Keep the original connections: the internal path (the
 delta-sigma DAC on J2) must keep working.
 
-Before choosing a pin, read section 8 of [01_audio_path.md](01_audio_path.md): a pin
+Before choosing a pin, read section 7 of [01_audio_path.md](01_audio_path.md): a pin
 that is unused in the XDC is not necessarily free on the board.
 
 ## 7. Building
@@ -191,7 +191,12 @@ Wiring between the RP2040 and the 10-pin JTAG header:
 The adapter uses a libusbK driver. JTAG loading is volatile: the bitstream is
 lost on power cycle.
 
-## 10. Common problems
+## 10. Where this fork expects the bitstream
+
+The fork's build layer and the bitstream location in the image are described
+in `fork_changes.md` (section 3.7).
+
+## 11. Common problems
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -206,11 +211,6 @@ lost on power cycle.
 
 Logs: `vivado.log` and `vivado.jou` next to the project; run reports under
 `*.runs/impl_1/`.
-
-## 11. Where this fork expects the bitstream
-
-The fork's build layer and the bitstream location in the image are described
-in `fork_changes.md` (section 3.7).
 
 ---
 

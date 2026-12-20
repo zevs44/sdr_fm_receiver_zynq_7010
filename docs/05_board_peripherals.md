@@ -11,16 +11,18 @@ are missing.
 
 **Contents**
 
-- [What is populated](#what-is-populated)
-- [PS LEDs](#ps-leds)
-- [Buttons](#buttons)
-- [Buzzer](#buzzer)
-- [XADC](#xadc)
-- [Fans](#fans)
-- [SD card detect and write protection](#sd-card-detect-and-write-protection)
-- [Notes and limits](#notes-and-limits)
+- [1. What is populated](#1-what-is-populated)
+- [2. PS LEDs](#2-ps-leds)
+- [3. Buttons](#3-buttons)
+- [4. Buzzer](#4-buzzer)
+- [5. XADC](#5-xadc)
+- [6. Fans](#6-fans)
+- [7. SD card detect and write protection](#7-sd-card-detect-and-write-protection)
+  - [7.1 Card detect](#71-card-detect)
+  - [7.2 Write protection](#72-write-protection)
+- [8. Notes and limits](#8-notes-and-limits)
 
-## What is populated
+## 1. What is populated
 
 | Part | Present | Consequence |
 |---|---|---|
@@ -33,7 +35,7 @@ are missing.
 | PL LEDs | four: M17, M19, L19, F16 | driven by the bitstream |
 | Buzzer BZ1 | no | footprint and driver transistor only |
 
-## PS LEDs
+## 2. PS LEDs
 
 Three indicators belong to the PS and appear in `/sys/class/leds`:
 
@@ -54,7 +56,7 @@ echo 1 > /sys/class/leds/s9:green:usr/brightness
 The same LEDs are available in LuCI under **System → LED Configuration**; the
 defaults are written once by `/etc/uci-defaults/98_antminer_leds`.
 
-## Buttons
+## 3. Buttons
 
 | Button | Pin | Behavior |
 |---|---|---|
@@ -74,7 +76,7 @@ logread -f | grep -E 'button|ip-get'
 Commands started from LuCI are logged by `/usr/libexec/antminer/run_logged`:
 `luci-command: start: <name>` and `luci-command: finish: <name> rc=<code>`.
 
-## Buzzer
+## 4. Buzzer
 
 `BZ1` is a footprint on schematic sheet 4, next to the indicator transistors Q2/Q3
 and button S2. Two pads:
@@ -99,7 +101,7 @@ echo 0 > /sys/class/leds/s9:buzzer/brightness
 A passive transducer needs a square wave, so it requires a PWM core in the
 bitstream and the `pwm-beeper` driver instead.
 
-## XADC
+## 5. XADC
 
 The internal ADC gives the die temperature. The node is enabled in the board device
 tree; the driver is built into the image.
@@ -113,7 +115,7 @@ cat /sys/bus/iio/devices/iio:device0/in_temp0_scale
 
 The temperature in millidegrees is `(raw + offset) * scale`.
 
-## Fans
+## 6. Fans
 
 Fans are not controlled: the current bitstream does not drive them and there is
 no Linux interface either. Action is needed only to connect them. Below is what
@@ -124,13 +126,13 @@ BANK35_L15P, L15N, L16P, L16N, L17P and L17N (schematic, sheet 6). One PWM outpu
 is shared by all channels, each channel has its own tachometer input. Adding fans
 means adding a PWM module and counters to the design.
 
-## SD card detect and write protection
+## 7. SD card detect and write protection
 
 **In short: this is not a defect.** The microSD card is detected at boot and when
 inserted or removed at runtime. Write protection is deliberately not connected:
 the card is always writable. Below is what was done and why.
 
-### Card detect
+### 7.1 Card detect
 
 The microSD slot tells the processor whether a card is inserted. The signal goes
 over MIO46 (`CD_SW`, card detect) and is declared in the hardware description.
@@ -142,7 +144,7 @@ boot from this card: the root filesystem is on it.
 If the card is not detected, install the previous release image. Engineering
 details are in `fork_changes.md`.
 
-### Write protection
+### 7.2 Write protection
 
 The slot's write-protect switch is wired to MIO50 (`CD_WP`) but is not used:
 the card is always writable. On the real board `/sys/block/mmcblk0/ro` reads 0.
@@ -150,7 +152,7 @@ the card is always writable. On the real board `/sys/block/mmcblk0/ro` reads 0.
 If write protection is needed, it is added by a separate change to the hardware
 description; the procedure is in `fork_changes.md`.
 
-## Notes and limits
+## 8. Notes and limits
 
 The limits are listed below; none of them affects the image, except the J2 and
 J4 headers — their signals have no output until the headers are soldered.

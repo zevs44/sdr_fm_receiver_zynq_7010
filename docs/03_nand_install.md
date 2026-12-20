@@ -38,6 +38,12 @@ therefore never copied.
    `mtd -p <offset> write` and checked with `nanddump` and `cmp`.
 8. **Log.** Every step goes to `/tmp/nand_install.log` and to the console.
 
+## Requirements
+
+- NAND partitions in the device tree: `boot`, `uboot`, `fpga`, `uboot_env`,
+  `kernel`, `rootfs` (see the board DTS).
+- Packages `mtd`, `ubi-utils`, `nand-utils` (installed as dependencies).
+
 ## Usage
 
 From the console (booted from the SD card):
@@ -50,12 +56,6 @@ nand_install                    # asks for the word INSTALL
 From LuCI: *System → Commands* has two entries, `NAND: dry-run (nothing
 written)` and `NAND: install (after dry-run)`. Run the dry-run first; the
 install entry works only within 10 minutes after it.
-
-## Requirements
-
-- NAND partitions in the device tree: `boot`, `uboot`, `fpga`, `uboot_env`,
-  `kernel`, `rootfs` (see the board DTS).
-- Packages `mtd`, `ubi-utils`, `nand-utils` (installed as dependencies).
 
 ## Limits
 
