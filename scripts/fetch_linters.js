@@ -42,10 +42,33 @@ function plan() {
 }
 
 function download(url, dest) {
-  const r = spawnSync("curl", ["-fsSL", "-o", dest, url], { encoding: "utf8" });
+  const r = spawnSync(
+    "curl",
+    ["-fsSL", "--retry", "5", "--retry-delay", "2", "--max-time", "120", "-o", dest, url],
+    { encoding: "utf8" }
+  );
   if (r.error || r.status !== 0) {
     throw new Error(`не скачано: ${url} (${String(r.stderr || r.error).trim()})`);
   }
+}
+
+/** Версия установленного анализатора: вывод `<бинарник> --version` (пусто — не установлен). */
+function installedVersion(target) {
+  if (!fs.existsSync(target)) return "";
+  const win = process.platform === "win32";
+  const r = spawnSync(win ? `"${target}"` : target, ["--version"], {
+    encoding: "utf8",
+    shell: win,
+    timeout: 10000,
+  });
+  if (r.error || r.status !== 0) return "";
+  return `${r.stdout || ""}\n${r.stderr || ""}`;
+}
+
+/** Версия из `templates/linters.json` встречается в выводе `--version` как отдельное число. */
+function hasVersion(output, version) {
+  const escaped = String(version).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^0-9.])${escaped}([^0-9.]|$)`).test(output);
 }
 
 function sha256(file) {
@@ -89,6 +112,12 @@ function apply() {
       continue;
     }
     const url = spec.url.replace("{version}", spec.version).replace("{file}", asset.file);
+    const target = path.join(DIR, name + (process.platform === "win32" ? ".exe" : ""));
+    // #450: установленный анализатор нужной версии не перекачивается.
+    if (hasVersion(installedVersion(target), spec.version)) {
+      console.log(`${name}: ${target} (${spec.version}) — уже установлен`);
+      continue;
+    }
     const archive = path.join(DIR, asset.file);
     download(url, archive);
     if (asset.sha256) {
@@ -103,7 +132,6 @@ function apply() {
     extract(archive, out);
     const binary = findBinary(out, name);
     if (!binary) throw new Error(`${name}: бинарник не найден в архиве`);
-    const target = path.join(DIR, name + (binary.endsWith(".exe") ? ".exe" : ""));
     fs.copyFileSync(binary, target);
     fs.chmodSync(target, 0o755);
     fs.rmSync(archive, { force: true });
