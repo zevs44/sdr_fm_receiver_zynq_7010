@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+/**
+ * watch_upstream.js — сверка закреплённых версий проекта с исходным репозиторием
+ * OpenWrt (RT-034, RT-035).
+ *
+ *   node scripts/watch_upstream.js [корень-проекта]
+ *
+ * Закреплённая версия читается из .openwrt-version, доступная — из тегов
+ * openwrt/openwrt (git ls-remote: без лимита API и без токена).
+ *
+ * Файлы результата (в корне проекта):
+ *   watch_versions.txt — вид|имя|текущая версия|последняя версия|источник
+ *   watch_updates.txt  — вид|имя|версия|текущая версия|источник (при обновлении)
+ *   watch_patches.txt  — ok|FAIL|имя-патча — проверка стека патчей на новом теге
+ *
+ * Отчёт печатается в stdout (его читает Summary прогона).
+ * Код возврата: 0 — версии актуальны, 10 — найдено обновление (не ошибка),
+ * 1 — ошибка проверки.
+ *
+ * Сообщения консоли — на английском: журнал шага читают в конвейере.
+ */
+
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFileSync } = require("child_process");
+
+const ROOT = path.resolve(process.argv[2] || ".");
+const OPENWRT_URL = "https://github.com/openwrt/openwrt.git";
+const OPENWRT_SLUG = "openwrt/openwrt";
+const VERSION_FILE = ".openwrt-version";
+const STABLE_TAG = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
+
+/** Сравнение стабильных тегов vX.Y.Z по числам (не по алфавиту). */
+function compareVersions(a, b) {
+  const pa = a.slice(1).split(".").map(Number);
+  const pb = b.slice(1).split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+function run(cmd, args, options) {
+  return execFileSync(cmd, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...options,
+  });
+}
+
+/** Последний стабильный тег исходного репозитория. */
+function latestStableTag() {
+  const out = run("git", ["ls-remote", "--tags", "--refs", OPENWRT_URL]);
+  const tags = out
+    .split(/\r?\n/)
+    .map((line) => line.split("\t")[1] || "")
+    .map((ref) => ref.replace(/^refs\/tags\//, ""))
+    .filter((tag) => STABLE_TAG.test(tag))
+    .sort(compareVersions);
+  return tags[tags.length - 1] || "";
+}
+
+/**
+ * Проверка, что стек патчей target_patches/ ложится на новый тег: патчи
+ * накладываются по порядку имён на временный клон — как это делает apply.sh.
+ * Индивидуальная проверка патча на чистом дереве неверна: часть патчей
+ * зависит от предыдущих (0200 — от 0001, 0600 — от 0500).
+ */
+function checkPatchStack(tag, results) {
+  const patchesDir = path.join(ROOT, "target_patches");
+  if (!fs.existsSync(patchesDir)) return;
+  const patches = fs
+    .readdirSync(patchesDir)
+    .filter((name) => name.endsWith(".patch"))
+    .sort();
+  if (patches.length === 0) return;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-upstream-"));
+  try {
+    run("git", ["clone", "--depth", "1", "--branch", tag, "--quiet", OPENWRT_URL, tmp]);
+    for (const name of patches) {
+      const file = path.join(patchesDir, name);
+      try {
+        run("git", ["-C", tmp, "apply", "--check", "-p1", file], { stdio: ["ignore", "pipe", "pipe"] });
+        run("git", ["-C", tmp, "apply", "-p1", file], { stdio: ["ignore", "pipe", "pipe"] });
+        results.push({ name, ok: true, detail: "" });
+      } catch (err) {
+        const detail = String((err.stderr || err.stdout || err.message || "").trim())
+          .split(/\r?\n/)
+          .slice(0, 3)
+          .join("; ");
+        results.push({ name, ok: false, detail });
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function main() {
+  const versionPath = path.join(ROOT, VERSION_FILE);
+  if (!fs.existsSync(versionPath)) {
+    console.log(`ERROR: ${VERSION_FILE} is missing in ${ROOT}`);
+    return 1;
+  }
+  const current = fs.readFileSync(versionPath, "utf8").trim();
+  if (!current) {
+    console.log(`ERROR: ${VERSION_FILE} is empty`);
+    return 1;
+  }
+  let latest;
+  try {
+    latest = latestStableTag();
+  } catch (err) {
+    console.log(`ERROR: cannot list upstream tags: ${err.message}`);
+    return 1;
+  }
+  if (!latest) {
+    console.log("ERROR: no stable OpenWrt tag found");
+    return 1;
+  }
+
+  const source = OPENWRT_SLUG;
+  fs.writeFileSync(path.join(ROOT, "watch_versions.txt"), `upstream|openwrt|${current}|${latest}|${source}\n`);
+  console.log(`upstream openwrt: pinned ${current}, latest ${latest} (${source})`);
+
+  if (compareVersions(latest, current) <= 0) {
+    console.log("upstream versions are current");
+    return 0;
+  }
+
+  fs.writeFileSync(path.join(ROOT, "watch_updates.txt"), `upstream|openwrt|${latest}|${current}|${source}\n`);
+  console.log(`update found: openwrt ${current} -> ${latest}`);
+
+  const results = [];
+  try {
+    checkPatchStack(latest, results);
+  } catch (err) {
+    console.log(`ERROR: patch stack check failed: ${err.message}`);
+    return 1;
+  }
+  for (const item of results) {
+    const line = `${item.ok ? "ok" : "FAIL"}|${item.name}`;
+    if (item.detail) console.log(`${line} (${item.detail})`);
+    else console.log(line);
+  }
+  fs.writeFileSync(
+    path.join(ROOT, "watch_patches.txt"),
+    results.map((item) => `${item.ok ? "ok" : "FAIL"}|${item.name}\n`).join("")
+  );
+  const failed = results.filter((item) => !item.ok);
+  if (failed.length === 0) {
+    console.log(`patch stack applies to ${latest}: ${results.length} patch(es)`);
+  } else {
+    console.log(`patch stack does NOT apply to ${latest}: ${failed.length} of ${results.length} patch(es) failed`);
+  }
+  return 10;
+}
+
+process.exitCode = main();
