@@ -38,7 +38,7 @@ on:
         default: "false"
         type: string
       standards_ref:
-        description: "Canon version or ref; empty = the pinned default (Q293)"
+        description: "Canon version or ref; empty = main (WF-024)"
         required: false
         default: ""
         type: string
@@ -71,7 +71,7 @@ on:
         required: false
         default: "false"
       standards_ref:
-        description: "Canon version or ref; empty = the pinned default (Q293)"
+        description: "Canon version or ref; empty = main (WF-024)"
         required: false
         default: ""
 
@@ -85,20 +85,19 @@ concurrency:
   group: 273-cleanup-artifacts
   cancel-in-progress: false
 
-env:
-  TARGET: ${{ inputs.target || 'artifacts' }}
-  WINDOW_DAYS: ${{ inputs.window_days || '14' }}
-  KEEP_VERSIONS: ${{ inputs.keep_versions || '2' }}
-  DRY_RUN: ${{ inputs.dry_run || 'false' }}
-  FREE_SPACE: ${{ inputs.free_space || 'false' }}
-  STANDARDS_REF: v5.4.0
-  STANDARDS_REF_INPUT: ${{ inputs.standards_ref }}
-  GH_TOKEN: ${{ github.token }}
-
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 20
+    env:
+      TARGET: ${{ inputs.target || 'artifacts' }}
+      WINDOW_DAYS: ${{ inputs.window_days || '14' }}
+      KEEP_VERSIONS: ${{ inputs.keep_versions || '2' }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+      FREE_SPACE: ${{ inputs.free_space || 'false' }}
+      GH_TOKEN: ${{ github.token }}
+      STANDARDS_TOKEN: ${{ secrets.standards_token || github.token }}
+      STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
     steps:
       - name: 1.1 validate inputs
         run: |
@@ -123,25 +122,37 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 1.3 canon scripts
-        env:
-          # Канон приватный: клон идёт токеном из секрета (как в 010 и 162).
-          GH_TOKEN: ${{ secrets.standards_token || github.token }}
         run: |
           set -euo pipefail
           if [ -f standards.md ] && [ -f rules/00_registry.md ]; then
             echo "SCRIPTS=scripts" >> "$GITHUB_ENV"
             echo "canon checkout: scripts from repository"
           else
-            ref="${STANDARDS_REF_INPUT:-$STANDARDS_REF}"
-            if ! gh repo clone zevs44-org/ai-standards .standards -- --depth 1 --branch "$ref"; then
+            clone_failed() {
               {
                 echo "### Canon clone failed"
                 echo
-                echo "Канон приватный: проверьте секрет STANDARDS_TOKEN — доступ к zevs44-org/ai-standards и срок действия."
+                echo "Проверьте секрет STANDARDS_TOKEN — доступ к ${STANDARDS_REPO} и срок действия."
                 echo "Прогон: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
               } >> "$GITHUB_STEP_SUMMARY"
               echo "ERROR: cannot clone Canon; check STANDARDS_TOKEN (RT-016)" >&2
               exit 1
+            }
+            ref="${{ inputs.standards_ref }}"
+            if [ -z "$STANDARDS_REPO" ]; then
+              echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+              exit 1
+            fi
+            if [ -n "$ref" ]; then
+              if ! git clone --depth 1 --branch "$ref" \
+                "https://x-access-token:${STANDARDS_TOKEN}@github.com/${STANDARDS_REPO}.git" .standards; then
+                clone_failed
+              fi
+            else
+              if ! git clone --depth 1 \
+                "https://x-access-token:${STANDARDS_TOKEN}@github.com/${STANDARDS_REPO}.git" .standards; then
+                clone_failed
+              fi
             fi
             echo "SCRIPTS=.standards/scripts" >> "$GITHUB_ENV"
           fi
@@ -165,17 +176,18 @@ jobs:
 
       - name: 9.1 report failure
         if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Issues в форке выключены: уведомление публикуется в Summary рана (RT-014).
-          {
-            echo "### Cleanup artifacts failed"
-            echo
-            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::cleanup artifacts failed"
+          title="[maintenance] cleanup artifacts failed"
+          body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "$title" \
+            --body "$body" \
+            --label maintenance || publish
 
       - name: 9.2 schedule gap
         if: always()
@@ -216,16 +228,18 @@ jobs:
             fi
             message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
           fi
-          # Issues в форке выключены: уведомление публикуется в Summary рана (RT-014).
-          {
-            echo "### Cleanup artifacts schedule gap"
-            echo
-            echo "Workflow: $SCHEDULE_WORKFLOW; $message"
-            echo
-            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::$message"
-          exit 1
+          title="Cleanup artifacts schedule gap"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          body="Workflow: $SCHEDULE_WORKFLOW; $message; run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body" || publish
+          else
+            gh issue create --title "$title" --body "$body" --label maintenance || publish
+          fi
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
   # Секреты и персональные данные не выводятся.
@@ -233,7 +247,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [cleanup]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

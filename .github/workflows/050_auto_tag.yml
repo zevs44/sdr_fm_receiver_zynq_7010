@@ -38,7 +38,7 @@ env:
 jobs:
   tag:
     name: 21 tag and release
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
 
     steps:
@@ -243,7 +243,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [tag]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

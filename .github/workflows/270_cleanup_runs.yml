@@ -105,7 +105,7 @@ env:
 
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - name: 1.1 validate
@@ -321,10 +321,14 @@ jobs:
           if [ -n "${GAP_REASON:-}" ]; then
             body="$(printf '%s\n\n%s' "$body" "$GAP_REASON")"
           fi
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body"
+            gh issue comment "$existing" --body "$body" || publish
           else
-            gh issue create --title "$title" --body "$body"
+            gh issue create --title "$title" --body "$body" || publish
           fi
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
@@ -333,7 +337,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [cleanup]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

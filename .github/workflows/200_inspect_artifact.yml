@@ -23,7 +23,7 @@ env:
 
 jobs:
   inspect:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: 1.1 Checkout
@@ -83,7 +83,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [inspect]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

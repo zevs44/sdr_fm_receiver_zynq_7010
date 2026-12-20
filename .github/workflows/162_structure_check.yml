@@ -8,7 +8,7 @@ run-name: 162 structure check · ${{ github.event_name }}
 #
 # Секрет STANDARDS_TOKEN нужен для клона приватного Канона. Ветки проекта
 # лежат в этом же репозитории, поэтому секрет доступен; для PR из форка
-# шаг 1.4 завершится ошибкой без токена.
+# он недоступен, и шаг печатает SKIP, а не выдаёт успех (CP-021).
 on:
   pull_request:
   workflow_dispatch:
@@ -28,14 +28,16 @@ concurrency:
 env:
   # Версии анализаторов закреплены в scripts/linters.json (BL-008): смена версии —
   # отдельный коммит с прогоном (BL-011).
-  STANDARDS_REF: v5.4.0
+  STANDARDS_REF: ${{ vars.STANDARDS_REF }}
 # ─────────────────────────────────────────────────────────────────────
 
 jobs:
   checks:
     name: 01 checks
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
+    env:
+      STANDARDS_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
     steps:
       - name: 1.1 checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,20 +68,23 @@ jobs:
           .claude/tools/actionlint -color 2>&1 | tee -a "${RUNNER_TEMP}/structure-check.txt"
 
       - name: 1.5 Canon checks
+        if: env.STANDARDS_TOKEN != ''
         env:
-          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
           set -euo pipefail
-          if ! gh repo clone zevs44-org/ai-standards .standards -- --depth 1 --branch "$STANDARDS_REF"; then
-            {
-              echo "### Canon clone failed"
-              echo
-              echo "Канон приватный: проверьте секрет STANDARDS_TOKEN — доступ к zevs44-org/ai-standards и срок действия."
-              echo "Прогон: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "ERROR: cannot clone Canon; check STANDARDS_TOKEN (RT-016)" >&2
+          if [ -z "$STANDARDS_REF" ]; then
+            echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
             exit 1
           fi
+          if [ -z "$STANDARDS_REPO" ]; then
+            echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+            exit 1
+          fi
+          url="https://x-access-token:${STANDARDS_TOKEN}@github.com/${STANDARDS_REPO}.git"
+          rm -rf .standards
+          git clone --depth 1 --branch "$STANDARDS_REF" "$url" .standards
           # CP-016, CP-021: код 3 — проверка не выполнялась (пропуск), не замечание.
           status=0
           for check in check_text_style check_names check_refs check_scripts check_docs check_workflows; do
@@ -93,7 +98,13 @@ jobs:
           done
           exit "$status"
 
-      - name: 1.6 upload report
+      - name: 1.6 skip without token
+        if: env.STANDARDS_TOKEN == ''
+        run: |
+          echo "SKIP: STANDARDS_TOKEN is not set; Canon checks were not executed (CP-021)" \
+            | tee -a "${RUNNER_TEMP}/structure-check.txt"
+
+      - name: 1.7 upload report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,7 +120,7 @@ jobs:
     name: 99 summary
     if: always()
     needs: [checks]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary

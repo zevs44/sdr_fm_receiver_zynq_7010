@@ -1,142 +1,157 @@
 name: 272 watch upstream
 run-name: 272 watch upstream · daily
 
-# Раз в сутки проверяет, не вышел ли новый стабильный релиз OpenWrt.
-# Если вышел — обновляет .openwrt-version и запускает сборку.
-# Чаще раза в сутки не нужно: стабильные релизы OpenWrt выходят редко,
-# задержка до суток не влияет на результат (RT-013).
+# Фоновая сверка закреплённых версий с исходными репозиториями (RT-034, RT-035).
+# Запуск по расписанию не чаще раза в сутки и вручную. Скрипт сверки проекта —
+# scripts/watch_upstream.js: код 0 — версии актуальны, код 10 — найдено обновление
+# (не является падением прогона). Отчёт печатается в watch_report.md, строки
+# обновлений пишутся в watch_updates.txt: вид|имя|версия|текущая версия|источник,
+# проверенные объекты — в watch_versions.txt: вид|имя|текущая версия|последняя версия|источник.
+# Summary прогона показывает текущую и последнюю версию каждого объекта (WF-019).
+# Уведомление — Issue [update] [<вид>]: <имя> <версия> по RT-035 без дубля:
+# тип Issue Task, метки kind:task и update, без status:review (Q487).
+# Расширение проекта: если стек патчей ложится на новый тег, шаг 2.2 запускает
+# 010 build с новым тегом, а шаг 2.3 закрепляет .openwrt-version только после
+# успешной сборки (RT-018, BL-001).
 
 on:
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = show only, open no issues"
+        required: false
+        default: "false"
 
 permissions:
-  contents: write
   actions: write
-  issues: write   # сообщение о падении (RT-014)
+  contents: write
+  issues: write
 
-# Один запуск за раз: два параллельных обновления .openwrt-version дали бы
-# конфликт контекстов (RT-002).
 concurrency:
-  group: watch-upstream
+  group: 272-watch-upstream
   cancel-in-progress: false
 
-# ─────────────────────────────────────────────────────────────────────
-# КОНСТАНТЫ
-# ─────────────────────────────────────────────────────────────────────
-env:
-  OPENWRT_REPO: openwrt/openwrt
-  VERSION_FILE: .openwrt-version
-  BUILD_WORKFLOW: 010_build.yml
-  WATCH_LOG: ${{ github.workspace }}/watch-upstream.log
-  # только стабильные теги вида v25.12.6; rc и -snapshot отбрасываются
-  STABLE_TAG_REGEX: '^v[0-9]+\.[0-9]+\.[0-9]+$'
-# ─────────────────────────────────────────────────────────────────────
-
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    # Сборка нового тега занимает около 1 ч 40 мин; столько же ждёт watcher.
+  watch:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WATCH_SCRIPT: scripts/watch_upstream.js
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+      BUILD_WORKFLOW: 010_build.yml
+      VERSION_FILE: .openwrt-version
     steps:
-      - name: 1.1 Checkout
+      - name: 1.1 checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Пропуск запуска по расписанию — повод для сообщения (RT-014): сравнивается
-      # время последнего прогона события `schedule`; ручной запуск его не маскирует.
-      # Предел — 24 ч интервала плюс 6 ч допуска на задержку площадки.
-      - name: 1.2 Check schedule gap
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 2.1 watch upstream
+        id: watch
         run: |
+          set -euo pipefail
+          if [ ! -f "$WATCH_SCRIPT" ]; then
+            echo "ERROR: watch script not found: $WATCH_SCRIPT" >&2
+            exit 1
+          fi
           set +e
-          reason="$(bash scripts/check_schedule_gap.sh 272_watch_upstream.yml 30)"
-          status=$?
+          node "$WATCH_SCRIPT" . > watch_report.md
+          code=$?
           set -e
-          echo "$reason"
-          if [ "$status" -ne 0 ]; then
-            {
-              echo "GAP_REASON<<EOF"
-              echo "$reason"
-              echo "EOF"
-            } >> "$GITHUB_ENV"
-            exit "$status"
-          fi
-
-      - name: 1.3 Resolve commit
-        id: head
-        run: echo "head_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - name: 1.4 Find latest stable OpenWrt tag
-        id: latest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          echo "== check $(date -u +%Y-%m-%dT%H:%M:%SZ) =="
-          tag="$(gh api "repos/$OPENWRT_REPO/tags" --paginate --jq '.[].name' \
-                 | grep -E "$STABLE_TAG_REGEX" | sort -V | tail -1)"
-          if [ -z "$tag" ]; then
-            echo "could not determine the tag" >&2
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "latest stable: $tag"
-
-      - name: 1.5 Compare with pinned version
-        id: cmp
-        run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          current="$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)"
-          echo "current: ${current:-none}"
-          if [ "${{ steps.latest.outputs.tag }}" = "$current" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: 1.6 Verify patches apply to the new tag
-        if: steps.cmp.outputs.changed == 'true'
-        env:
-          TAG: ${{ steps.latest.outputs.tag }}
-        run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          # Не закрепляем версию, пока не убедились, что патч-слой на неё
-          # ложится: иначе `.openwrt-version` укажет на сломанную версию и
-          # каждая следующая сборка будет падать на apply.sh.
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          git clone --depth 1 --branch "$TAG" --quiet \
-            "https://github.com/${OPENWRT_REPO}.git" "$tmp/openwrt"
-          failed=0
-          shopt -s nullglob
-          for p in target_patches/*.patch; do
-            if git -C "$tmp/openwrt" apply --check -p1 "$GITHUB_WORKSPACE/$p" 2>/dev/null; then
-              echo "ok   $p"
+          {
+            echo "### Сверка версий: текущая и последняя"
+            echo
+            if [ -f watch_versions.txt ]; then
+              echo "| Вид | Имя | Текущая | Последняя | Статус |"
+              echo "|---|---|---|---|---|"
+              while IFS='|' read -r kind name current latest source; do
+                [ -n "$name" ] || continue
+                if [ "$current" = "$latest" ]; then vstatus="актуально"; else vstatus="обновление"; fi
+                echo "| $kind | \`$name\` | \`$current\` | \`$latest\` | $vstatus |"
+              done < watch_versions.txt
             else
-              echo "ERROR: the patch does not apply to $TAG: $p" >&2
-              failed=1
+              echo "Файл watch_versions.txt не создан: скрипт не передал текущие и последние версии."
             fi
-          done
-          if [ "$failed" -ne 0 ]; then
-            echo "Version $TAG is NOT pinned. Rebase the patches on the new base" >&2
-            echo "(see target_patches/README.md), then run this workflow manually." >&2
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f watch_report.md ]; then
+            cat watch_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$code" -eq 0 ]; then
+            echo "upstream versions are current" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$code" -ne 10 ]; then
+            echo "ERROR: watch script finished with code $code (RT-034)" >&2
             exit 1
           fi
-          echo "the patch layer applies to $TAG"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          if [ -f watch_patches.txt ] && ! grep -q '^FAIL|' watch_patches.txt; then
+            echo "patches_ok=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "### update found" >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "| Вид | Имя | Закреплённая | Доступная | Источник |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -f watch_updates.txt ]; then
+            echo "ERROR: watch_updates.txt is missing while update is found (RT-034)" >&2
+            exit 1
+          fi
+          while IFS='|' read -r kind name version current source; do
+            [ -n "$kind" ] || continue
+            [ -n "$name" ] || continue
+            [ -n "$version" ] || continue
+            echo "| $kind | \`$name\` | \`$current\` | \`$version\` | $source |" >> "$GITHUB_STEP_SUMMARY"
+            title="[update] [$kind]: $name $version"
+            key="[update] [$kind]: $name"
+            existing="$(gh issue list --state open --search "$key in:title" --json number --jq '.[0].number // empty')"
+            body=$(cat <<EOF
+          ## Что обновилось
 
-      - name: 1.7 Trigger build
+          - Вид: $kind
+          - Имя: $name
+          - Закреплённая версия: $current
+          - Доступная версия: $version
+          - Источник: $source
+
+          ## Порядок обновления
+
+          1. Обновить закреплённую версию в проекте.
+          2. Пересобрать и выполнить проверки проекта.
+          3. Опубликовать обновление обычным порядком.
+
+          ## Повторная проверка
+
+          Запустить workflow 272_watch_upstream.yml вручную. Ключ дедупликации: $key
+          EOF
+          )
+            echo "- $title" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY-RUN: issue is not created: $title" >> "$GITHUB_STEP_SUMMARY"
+            elif [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "$body" || exit 1
+            else
+              gh issue create --title "$title" --body "$body" --label "kind:task" --label update --type Task || exit 1
+            fi
+          done < watch_updates.txt
+
+      - name: 2.2 trigger build
         id: build
-        if: steps.cmp.outputs.changed == 'true'
+        if: steps.watch.outputs.found == 'true' && steps.watch.outputs.patches_ok == 'true' && env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="${{ steps.latest.outputs.tag }}"
+          set -euo pipefail
+          tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
+          if [ -z "$tag" ]; then
+            echo "ERROR: watch_updates.txt has no version" >&2
+            exit 1
+          fi
+          echo "dispatching $BUILD_WORKFLOW for OpenWrt $tag"
+          gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="$tag"
           run_id=""
-          for _ in 1 2 3 4 5 6 7 8 9 10 11 12
-          do
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
             run_id="$(gh run list --workflow "$BUILD_WORKFLOW" --event workflow_dispatch \
               --branch main --limit 1 --json databaseId -q '.[0].databaseId // empty')"
             [ -n "$run_id" ] && break
@@ -147,24 +162,26 @@ jobs:
             exit 1
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "build started: $run_id"
+          echo "build started: $run_id for $tag"
 
-      - name: 1.8 Wait for the build and pin the version
-        if: steps.cmp.outputs.changed == 'true'
+      - name: 2.3 pin version after build
+        if: steps.build.outputs.run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.build.outputs.run_id }}
         run: |
-          exec > >(tee -a "$WATCH_LOG") 2>&1
-          gh run watch "${{ steps.build.outputs.run_id }}" \
-            --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
-          # Версия закрепляется только после успешной сборки (BL-001): иначе
-          # сломанная версия остаётся в main и ломает следующие сборки.
-          echo "${{ steps.latest.outputs.tag }}" > "$VERSION_FILE"
-          git config user.name  "zevs44"
+          set -euo pipefail
+          gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
+          tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
+          # Версия закрепляется только после успешной сборки (RT-018, BL-001):
+          # иначе сломанная версия остаётся в main и ломает следующие сборки.
+          printf '%s\n' "$tag" > "$VERSION_FILE"
+          git config user.name "zevs44"
           git config user.email "54039751+zevs44@users.noreply.github.com"
           git add "$VERSION_FILE"
-          git commit -m "chore: update OpenWrt to ${{ steps.latest.outputs.tag }}"
+          git commit -m "chore: update OpenWrt to $tag"
           git push
+          echo "pinned OpenWrt $tag after successful build $RUN_ID"
 
       - name: 9.1 report failure
         if: failure()
@@ -172,42 +189,76 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          title="Watch upstream failed"
+          title="272 watch upstream failed"
           existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ -n "${GAP_REASON:-}" ]; then
-            body="$(printf '%s\n\n%s' "$body" "$GAP_REASON")"
-          fi
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body"
+            gh issue comment "$existing" --body "$body" || publish
           else
-            gh issue create --title "$title" --body "$body"
+            gh issue create --title "$title" --body "$body" || publish
           fi
 
-      - name: 9.2 upload log
-        id: upload_log
+      - name: 9.2 schedule gap
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
-        with:
-          name: watch-upstream-log-${{ github.run_id }}-${{ steps.head.outputs.head_sha }}
-          path: ${{ env.WATCH_LOG }}
-          if-no-files-found: ignore
-          # Диагностический отчёт — 7 дней (RT-004, T10).
-          retention-days: 7
-
-      - name: 9.3 Artifact quota boundary
-        if: always() && steps.upload_log.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_WORKFLOW: 272_watch_upstream.yml
+          SCHEDULE_HOURS: "24"
+          SCHEDULE_TOLERANCE_HOURS: "6"
         run: |
-          echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          last="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty')"
+          limit_hours="$(( SCHEDULE_HOURS + SCHEDULE_TOLERANCE_HOURS ))"
+          if [ -z "$last" ]; then
+            created="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW" \
+              --jq '.created_at // empty')"
+            if [ -n "$created" ]; then
+              created_epoch="$(date -u -d "$created" +%s)"
+              now_epoch="$(date -u +%s)"
+              age_hours="$(( (now_epoch - created_epoch) / 3600 ))"
+              if [ "$age_hours" -le "$limit_hours" ]; then
+                echo "schedule gap: workflow ${age_hours}h old, ok"
+                exit 0
+              fi
+              message="no schedule runs found, workflow ${age_hours}h old"
+            else
+              message="no schedule runs found"
+            fi
+          else
+            last_epoch="$(date -u -d "$last" +%s)"
+            now_epoch="$(date -u +%s)"
+            gap_hours="$(( (now_epoch - last_epoch) / 3600 ))"
+            if [ "$gap_hours" -le "$limit_hours" ]; then
+              echo "schedule gap: ${gap_hours}h, ok"
+              exit 0
+            fi
+            message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
+          fi
+          title="272 watch upstream schedule gap"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          body="Workflow: $SCHEDULE_WORKFLOW; $message; run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body" || publish
+          else
+            gh issue create --title "$title" --body "$body" || publish
+          fi
 
-  # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
-  # Секреты и персональные данные не выводятся.
   summary:
     name: 99 summary
     if: always()
-    needs: [check]
-    runs-on: ubuntu-latest
+    needs: [watch]
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: 9.9 summary
