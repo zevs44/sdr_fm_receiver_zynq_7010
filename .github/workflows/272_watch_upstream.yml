@@ -182,13 +182,22 @@ jobs:
           tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
           # Версия закрепляется только после успешной сборки (RT-018, BL-001):
           # иначе сломанная версия остаётся в main и ломает следующие сборки.
+          # За время сборки main мог уйти вперёд (пуш из другой сессии), поэтому
+          # коммит закрепления строится на актуальном origin/main, а не на
+          # чекауте двухчасовой давности: иначе push отклоняется (fetch first).
+          git fetch origin main
+          git checkout -B main origin/main
           printf '%s\n' "$tag" > "$VERSION_FILE"
           git config user.name "zevs44"
           git config user.email "54039751+zevs44@users.noreply.github.com"
           git add "$VERSION_FILE"
-          git commit -m "chore: update OpenWrt to $tag"
-          git push
-          echo "pinned OpenWrt $tag after successful build $RUN_ID"
+          if git diff --cached --quiet; then
+            echo "OpenWrt version is already $tag; nothing to pin"
+          else
+            git commit -m "chore: update OpenWrt to $tag"
+            git push origin main
+            echo "pinned OpenWrt $tag after successful build $RUN_ID"
+          fi
 
       - name: 9.1 report failure
         if: failure()
