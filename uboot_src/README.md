@@ -3,7 +3,7 @@
 Рецепт сборки пары загрузчика для Antminer S9 (Zynq-7010): SPL `boot.bin`,
 `u-boot.img` для SD и `uboot.bin` для NAND. В образ входит через
 `bootloader/mainline/`; выбор варианта — `BOOTLOADER=author|mainline`
-(`scripts/apply.sh`). План и приёмка — `01_docs/41_uboot_build_options.md` §7.
+(`scripts/apply.sh`). Устройство решения и приёмка — `docs/technical_notes/05_uboot_build.md` §7.
 
 ## Содержание
 

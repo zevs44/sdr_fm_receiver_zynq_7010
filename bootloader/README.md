@@ -125,7 +125,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 Пара `mainline`:
 
 1. Прогнать `081 component uboot` при необходимости; пару забрать из артефактов.
-2. Проверить на плате по `01_docs/41_uboot_build_options.md` §7.5.
+2. Проверить на плате по `docs/technical_notes/05_uboot_build.md` §7.5.
 3. После приёмки положить файлы в `mainline/`, пересчитать `sha256sums`
    (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.
 4. Переключить `DEFAULT_BOOTLOADER` на `mainline`, когда приёмка завершена.

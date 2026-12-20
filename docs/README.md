@@ -25,6 +25,7 @@ Related documents in the repository root:
 - [`build.md`](../build.md) — building the OpenWrt image (locally and in CI).
 - [`fork_changes.md`](../fork_changes.md) — what this fork changes relative to upstream.
 - [`bitstream/README.md`](../bitstream/README.md) — where the bitstream comes from.
+- [`technical_notes/README.md`](technical_notes/README.md) — engineering notes on the build: OpenWrt build, build audit, package set, PL DTS nodes, U-Boot.
 
 ## Scope and accuracy
 
