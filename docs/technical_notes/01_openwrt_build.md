@@ -81,8 +81,11 @@ OpenWrt не форкается: версия закреплена в `.openwrt-
 |---|---|---|
 | 1 | `target/linux/zynq/base-files/etc/board.d/02_network` | имя платы для настройки сети |
 | 2 | `target/linux/zynq/image/Makefile` | устройство `bitmain_zynq-antminer-s9` |
-| 3 | `target/linux/zynq/patches/0001-dts-add-antminer-s9.patch` | `zynq-antminer-s9.dts` (PS) |
-| 4 | `target/linux/zynq/patches/0002-dts-antminer-s9-led-aliases.patch` | алиасы LED |
+| 3 | `target/linux/zynq/patches/0001-dts-add-antminer-s9.patch` | `zynq-antminer-s9.dts` (PS) | <!-- pathcheck: allow -->
+| 4 | `target/linux/zynq/patches/0002-dts-antminer-s9-led-aliases.patch` | алиасы LED | <!-- pathcheck: allow -->
+
+Пути выше относятся к дереву OpenWrt после клонирования; в репозитории лежат
+только патчи `target_patches/`.
 
 Два файла из исходного коммита исключены — `package/boot/uboot-zynq/Makefile`
 и патч `120-antminer-s9-restore-sdboot-capability.patch`: в 25.12 пакет собирает

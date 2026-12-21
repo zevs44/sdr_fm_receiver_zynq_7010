@@ -9,7 +9,7 @@ run-name: 272 watch upstream · daily
 # проверенные объекты — в watch_versions.txt: вид|имя|текущая версия|последняя версия|источник.
 # Summary прогона показывает текущую и последнюю версию каждого объекта (WF-019).
 # Уведомление — Issue [update] [<вид>]: <имя> <версия> по RT-035 без дубля:
-# тип Issue Task, метки kind:task и update, без status:review (Q487).
+# тип Issue Task, метки kind:task и kind:update, без status:review (Q487).
 # Расширение проекта: если стек патчей ложится на новый тег, шаг 2.2 запускает
 # 010 build с новым тегом, а шаг 2.3 закрепляет .openwrt-version только после
 # успешной сборки (RT-018, BL-001).
@@ -138,7 +138,7 @@ jobs:
             elif [ -n "$existing" ]; then
               gh issue comment "$existing" --body "$body" || exit 1
             else
-              gh issue create --title "$title" --body "$body" --label "kind:task" --label update --type Task || exit 1
+              gh issue create --title "$title" --body "$body" --label "kind:task" --label "kind:update" --type Task || exit 1
             fi
           done < watch_updates.txt
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
