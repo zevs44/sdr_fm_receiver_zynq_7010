@@ -10,13 +10,6 @@
 
 > Образ OpenWrt 25.12.7 для контрольной платы Antminer S9 (Zynq-7010).
 
-#### Замена выпуска
-
-Заменяет публикацию `v1.0.2` от 2026-11-26, изъятую 2026-11-28: образ не решал
-задачу со звуком. Новый образ собран на OpenWrt 25.12.7 из коммита тега, тег
-подписан ключом проекта, сборка и проверки в конвейере пройдены заново. Заметки
-написаны заново.
-
 #### Кратко
 
 Выпуск образа OpenWrt 25.12.7 для контрольной платы Antminer S9 (Zynq-7010).
@@ -27,15 +20,13 @@ OpenWrt 25.12.7 не поддерживает эту плату: в сборке
 microSD или из внутренней флеш-памяти NAND. Загрузчик U-Boot 2026.10 собран
 из исходников в этом проекте. В образ входят диагностика, установка в NAND,
 обработка кнопок, измерение температуры и поддержка SD-карты, вставленной во
-время работы. Сборку и проверку образа выполняет GitHub Actions.
+время работы.
 
 #### Ключевые изменения
 
 - База образа — OpenWrt 25.12.7 вместо 25.12.6.
 - В LuCI добавлена команда «TEMP: board temperature»: температура кристалла
   из встроенного АЦП XADC.
-- Кнопки команд LuCI при первой загрузке добавляются только недостающие:
-  на обновлённой системе существующие записи не дублируются.
 - Поддержка платы Antminer S9 в OpenWrt 25.12.7: Ethernet, NAND, microSD,
   UART и светодиоды.
 - Собственный загрузчик U-Boot 2026.10: загрузка с карты microSD и из NAND.
@@ -55,9 +46,7 @@ microSD или из внутренней флеш-памяти NAND. Загру�
 
 ##### Исправлено
 
-- Кнопка измерения температуры появляется в LuCI при первой загрузке
-  независимо от кнопок диагностики, а уже имеющиеся кнопки команд
-  не дублируются.
+- Изменений нет.
 
 ##### Удалено
 
@@ -73,10 +62,6 @@ microSD или из внутренней флеш-памяти NAND. Загру�
 не гарантируется: перенос настроек не поддерживается. Установка выполняется
 на чистую карту microSD.
 
-#### Артефакты
-
-<!-- release-artifacts -->
-
 #### Установка
 
 Записать образ на чистую карту microSD (Rufus, Win32 Disk Imager или `dd`) и вставить
@@ -88,30 +73,19 @@ microSD или из внутренней флеш-памяти NAND. Загру�
 
 **Проверено**
 
-- Сборка и проверки образа в конвейере: `01 lint`, `02 build`, `03 qemu smoke`.
-- Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
 - На реальной плате проверен предыдущий образ `b28a4b1` (OpenWrt 25.12.6):
   загрузка с карты и из NAND собственным загрузчиком, диагностика `46/0/2`
   с карты и `43/0/5` из NAND, установка в NAND (37 с, запись проверена
   чтением), кнопки и их события в UART, карта, вставленная во время работы,
   температура, воспроизведение звука.
-- Набор evals Канона не прогнан: сценарии проверяют инструменты Стандартов,
-  а не образ.
 
 **Не проверено**
 
 - Образ на OpenWrt 25.12.7 на реальной плате: проверка на плате не выполнялась
-  (решение владельца 20.12.2026); проверены только сборка и QEMU.
+  (решение владельца 20.12.2026).
 - Собственный битстрим FPGA: образ использует штатный битстрим автора.
 - Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
   на устройстве ALSA.
-
-#### Лицензия
-
-Исходный проект не имеет лицензии (UNLICENSED): автор сохраняет все права,
-права на использование, изменение и распространение его кода не предоставлены.
-Этот репозиторий также не предоставляет лицензии; сторонние компоненты
-распространяются по своим лицензиям (OpenWrt, ядро Linux), см. `LICENSE`.
 
 #### Происхождение
 
@@ -135,13 +109,6 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 
 > OpenWrt 25.12.7 image for the Antminer S9 control board (Zynq-7010).
 
-#### Release replacement
-
-Replaces the `v1.0.2` publication of 2026-11-26, withdrawn on 2026-11-28: the
-image did not solve the sound task. The new image is built on OpenWrt 25.12.7
-from the tag commit, the tag is signed with the project key, and the pipeline
-build and checks were passed again. The notes are written anew.
-
 #### Summary
 
 The OpenWrt 25.12.7 image release for the Antminer S9 control board (Zynq-7010).
@@ -152,14 +119,12 @@ and the author's 19 packages; this project builds the image from them. The syste
 boots from a microSD card or from the internal NAND flash. The U-Boot 2026.10
 bootloader is built from source in this project. The image includes diagnostics,
 NAND installation, button handling, temperature measurement and support for an
-SD card inserted while the system is running. GitHub Actions builds and checks
-the image.
+SD card inserted while the system is running.
 
 #### Key changes
 
 - The image base is OpenWrt 25.12.7 instead of 25.12.6.
 - The LuCI command `TEMP: board temperature` shows the die temperature from the built-in XADC.
-- On the first boot the LuCI commands add only missing entries; existing command entries are not duplicated.
 - Antminer S9 board support in OpenWrt 25.12.7: Ethernet, NAND, microSD, UART
   and LEDs.
 - The project's own U-Boot 2026.10: boots from a microSD card and from NAND.
@@ -178,7 +143,7 @@ the image.
 
 ##### Fixed
 
-- The temperature command appears in LuCI on the first boot regardless of the diagnostics commands, and existing command entries are not duplicated.
+- Nothing.
 
 ##### Removed
 
@@ -208,8 +173,6 @@ JP3 in 0. NAND installation —
 
 **Checked**
 
-- The image build and checks in the pipeline: `01 lint`, `02 build`, `03 qemu smoke`.
-- A QEMU boot with diagnostics: `RESULT: PASS`.
 - On the real board, the previous image `b28a4b1` (OpenWrt 25.12.6) was checked:
   boot from the card and from NAND with the project's own bootloader,
   diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND installation
@@ -219,17 +182,10 @@ JP3 in 0. NAND installation —
 **Not checked**
 
 - The OpenWrt 25.12.7 image on the real board: board verification was not
-  performed (owner decision 2026-12-20); only the build and QEMU are checked.
+  performed (owner decision 2026-12-20).
 - The project's own FPGA bitstream: the image uses the author's stock bitstream.
 - Sound on the PCM5102 analog output: the check covers playback on the ALSA
   device only.
-
-#### License
-
-The upstream project has no license (UNLICENSED): the author reserves all rights
-and grants no right to use, modify or distribute its code. This repository also
-grants no license; third-party components keep their own licenses (OpenWrt, the
-Linux kernel), see `LICENSE`.
 
 #### Origin
 
@@ -331,10 +287,6 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 Совместимость с прошивкой автора alexsys87/sdr_fm_receiver_zynq_7010
 не гарантируется: перенос настроек не поддерживается. Это первый выпуск прошивки
 от zevs44/sdr_fm_receiver_zynq_7010. Установка выполняется на чистую карту microSD.
-
-#### Артефакты
-
-<!-- release-artifacts -->
 
 #### Установка
 
