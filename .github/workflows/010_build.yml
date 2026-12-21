@@ -118,6 +118,8 @@ jobs:
   # минута проверки не пускает 90-минутную сборку с заведомо битым входом.
   lint:
     name: 01 lint
+    outputs:
+      openwrt: ${{ steps.openwrt.outputs.version }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -206,6 +208,20 @@ jobs:
             esac
           done
           exit "$status"
+
+      # Версия OpenWrt из единственного источника — .openwrt-version (WF-019).
+      - name: 1.8 OpenWrt version
+        id: openwrt
+        run: |
+          tag="$(tr -d '[:space:]' < .openwrt-version 2>/dev/null || true)"
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "### OpenWrt"
+            echo
+            echo "| Источник | Версия |"
+            echo "|---|---|"
+            echo "| \`.openwrt-version\` | \`${tag:-unknown}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Шаг 02: сборка образа. Выполняется на каждом прогоне ветки main.
   build:
@@ -1040,6 +1056,7 @@ jobs:
         env:
           SUMMARY_INPUTS: ${{ toJSON(inputs) }}
           SUMMARY_NEEDS: ${{ toJSON(needs) }}
+          OPENWRT_VERSION: ${{ needs.lint.outputs.openwrt }}
         run: |
           {
             echo "## $GITHUB_WORKFLOW"
@@ -1050,6 +1067,7 @@ jobs:
             echo "| Ref | $GITHUB_REF_NAME |"
             echo "| Коммит | ${GITHUB_SHA::7} |"
             echo "| Автор | $GITHUB_ACTOR |"
+            echo "| OpenWrt | \`${OPENWRT_VERSION:-unknown}\` |"
             echo "| Прогон | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
             echo
             echo "### Задания"
