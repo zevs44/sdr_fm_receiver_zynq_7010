@@ -92,7 +92,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 Рецепт сборки — `uboot_src/` (GPL-2.0, атрибуция atlantian в его `README.md`).
 Пара пересобирается workflow `081 component uboot`; постоянная копия — релиз
-`uboot-v2026.10`.
+`uboot-mainline-<коммит>` (ассет-архив и `component-ref.txt`).
 
 Источник пары — артефакты прогона `081 component uboot` `47533699893` (`#68`),
 собранные из `uboot_src/config/uboot.env` (commit `5508406…`) скриптом
