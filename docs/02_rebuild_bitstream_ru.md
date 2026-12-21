@@ -123,7 +123,7 @@ launch_runs impl_1 -to_step write_bitstream -jobs 4
 wait_on_run impl_1
 ```
 
-Результат: `vivado_2023.2/sdr_fm_receiver/sdr_fm_receiver.runs/impl_1/design_1_wrapper.bit`.
+Результат: `vivado_2023.2/sdr_fm_receiver/sdr_fm_receiver.runs/impl_1/design_1_wrapper.bit`. <!-- pathcheck: allow -->
 
 Проверки:
 

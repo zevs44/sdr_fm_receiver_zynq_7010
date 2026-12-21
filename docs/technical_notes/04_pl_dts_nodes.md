@@ -45,7 +45,7 @@ I2S — адреса AXI-блоков не меняются, поэтому уз
 
 ## 3. Что переносим в наш DTS
 
-Файл: `target/linux/zynq/files/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts`
+Файл: `target/linux/zynq/files/arch/arm/boot/dts/xilinx/zynq-antminer-s9.dts` <!-- pathcheck: allow -->
 (его создаёт патч `0001`). Узлы кладутся в `amba_pl` (или `axi` — как принято в
 нашем DTS), ссылки на тактирование и DMA — на существующие узлы.
 
@@ -124,9 +124,9 @@ sound {
 ## 4. Как добавить в сборку
 
 1. Узлы уже добавлены патчем `target_patches/0300_zynq_antminer_s9_pl.patch`
-   (он создаёт `target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch`).
+   (он создаёт `target/linux/zynq/patches/0003-dts-antminer-s9-pl.patch` <!-- pathcheck: allow -->).
 2. Звук в ядре включается патчем `target_patches/0500_zynq_sound_config.patch`:
-   он добавляет в `target/linux/zynq/config-6.12` символы `CONFIG_SND`,
+   он добавляет в `target/linux/zynq/config-6.12` <!-- pathcheck: allow --> символы `CONFIG_SND`,
    `CONFIG_SND_SOC`, `CONFIG_SND_SOC_ADI`, `CONFIG_SND_SOC_ADI_AXI_I2S`,
    `CONFIG_SND_SIMPLE_CARD`, `CONFIG_SND_SOC_SPDIF`. Без них узлы DTS
    бесполезны — драйверы не собраны. Символы `CONFIG_KERNEL_*` в `.config`

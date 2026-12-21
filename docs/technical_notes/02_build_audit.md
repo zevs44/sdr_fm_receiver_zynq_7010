@@ -18,6 +18,8 @@
 - [3. Новые находки (26.11.2026)](#3-новые-находки-26112026)
 - [4. Что остаётся привязанным к версии](#4-что-остаётся-привязанным-к-версии)
 - [5. `uboot_env.bin` и `/etc/fw_env.config`](#5-uboot_envbin-и-etcfw_envconfig)
+  - [5.1. Что происходит](#51-что-происходит)
+  - [5.2. Варианты](#52-варианты)
 - [6. Что проверено, а что нет](#6-что-проверено-а-что-нет)
 - [7. Уроки сборки и CI](#7-уроки-сборки-и-ci)
 - [Граница проверки](#граница-проверки)
@@ -29,7 +31,7 @@
 - `check_config.sh` ловит пакеты, которые `defconfig` исключил, и отдельно —
   обязательные опции ядра; имя файла ядра ищется шаблоном `config-6.*`.
 - `check_packages.sh` до сборки сверяет `configs/required_packages.txt` с индексом
-  `tmp/.packageinfo` и называет отсутствующее имя; `verify_image.sh` после сборки
+  `tmp/.packageinfo` <!-- pathcheck: allow --> и называет отсутствующее имя; `verify_image.sh` после сборки
   ищет те же пакеты в манифесте образа.
 - `verify_image.sh` проверяет содержимое образа, а не только наличие файла:
   FAT, DTB-узлы и разделы NAND, первичную настройку, `/etc/fw_env.config`,
@@ -192,8 +194,8 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
   28.11.2026 на журнале загрузки образа `de9f0ab+`; файлы разделены.
 - На старте SD-загрузчик печатает `Loading Environment from FAT...`, затем
   `Error: unknown compression type.` и `OK`. Ошибка принадлежит драйверу
-  squashfs U-Boot (`fs/squashfs/sqfs_decompressor.c`), а не загрузчику
-  окружения; загрузка окружения завершается `OK` (`env/env.c`).
+  squashfs U-Boot (`fs/squashfs/sqfs_decompressor.c` <!-- pathcheck: allow -->), а не загрузчику
+  окружения; загрузка окружения завершается `OK` (`env/env.c` <!-- pathcheck: allow -->).
 - `uboot-envtools` входит в `DEFAULT_PACKAGES` цели `zynq`, поэтому в образе есть
   `fw_loadenv`, который вызывает `fw_printenv`. Без `/etc/fw_env.config` журнал
   получает две строки: `Cannot parse config file` и `Failed to find NVMEM device`.
@@ -215,7 +217,7 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
 ## 6. Что проверено, а что нет
 
 **Проверено:** чтение всех скриптов и конвейеров; синтаксис (`sh -n`, `bash -n`);
-исходники U-Boot 2025.01 (`env/fat.c`, `env/env.c`, `fs/squashfs/sqfs_decompressor.c`);
+исходники U-Boot 2025.01 (`env/fat.c`, `env/env.c`, `fs/squashfs/sqfs_decompressor.c` <!-- pathcheck: allow -->);
 состав `DEFAULT_PACKAGES` цели `zynq` в ветке `openwrt-25.12`; формат и размер
 `uboot_env.bin`.
 
@@ -237,7 +239,7 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
 - `kmod-nft-compat` на этой цели не собирается: он зависит от `kmod-nf-ipt`
   (`ip_tables.ko`), а `CONFIG_NETFILTER_XTABLES` в generic-конфиге 6.12 выключен и
   KCONFIG-фрагмент не применяется.
-- `include/verbose.mk` в обычном режиме глушит stdout/stderr вложенных make
+- `include/verbose.mk` <!-- pathcheck: allow --> в обычном режиме глушит stdout/stderr вложенных make
   (`>/dev/null 2>&1`) и печатает только «build failed». Поэтому ошибки вида
   `package/install` видны лишь при повторе цели с `V=s`.
 - `upload-artifact` v4+ пропускает скрытые файлы (`.config`) без `include-hidden-files: true`.
@@ -357,8 +359,8 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
   (образ, `*.manifest`, `profiles.json`, `.config`), а в релиз попадает сам `*.img.gz`.
   Для `v1.0.2`: артефакт 20 256 603 байта, файл релиза 20 219 887 байт. Сравнивать эти числа
   между собой нельзя, сверять только SHA-256.
-- **Диагностика живёт в образе, а не в проекте.** Скрипт один: `/myscripts/run-diag-board.sh`,
-  исходник — `files/myscripts/run-diag-board.sh`. Вторая копия не нужна: с двумя копиями
+- **Диагностика живёт в образе, а не в проекте.** Скрипт один: `/myscripts/run_diag_board.sh`,
+  исходник — `files/myscripts/run_diag_board.sh`. Вторая копия не нужна: с двумя копиями
   они расходятся. Пользовательский запуск — параметры по умолчанию, конвейер —
   `--profile qemu`; проверки FPGA и NAND в профиле qemu дают `SKIP`, иначе сборка начнёт
   завершаться ошибкой на каждом образе.
@@ -491,7 +493,7 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
   Добавлен шаг `2.15 Tag image with commit`: файл переименовывается в
   `...-sdcard-<7 знаков>.img.gz`, артефакт получает имя `sdcard-<тег>-<хеш>`.
   Потребители ищут по маске (`verify_image.sh` — `*sdcard*.img.gz`; `03 qemu smoke`,
-  `04 release`, `030_recheck_image.yml`, `200_inspect_artifact.yml` — `*.img.gz`),
+  `04 release`, `030_recheck_image.yml`, `201_inspect_artifact.yml` <!-- pathcheck: allow --> — `*.img.gz`),
   поэтому переименование их не затрагивает; `expected_artifacts.sha256` описывает
   входные файлы, а не образ. Урок: уникальное имя связывает файл с прогоном
   без правок в проверках.
@@ -522,7 +524,7 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
   ищет DTB в FIT по типу, а не по индексу `1`; `check_kernel_config.sh`
   сверяет итоговый конфиг ядра после сборки; разбор `sfdisk` вынесен
   в `partitions.sh` для `qemu_smoke`, `verify_image` и ручной проверки;
-  `check_packages` без `tmp/.packageinfo` печатает `SKIP`, наличие пакетов
+  `check_packages` без `tmp/.packageinfo` <!-- pathcheck: allow --> печатает `SKIP`, наличие пакетов
   подтверждает манифест.
 - **`partitions.sh` остановил линт на SC2015** (04.12.2026, прогон `#94`).
   Строка `[ -n "$CMD" ] && [ -n "$IMG" ] || usage` на уровне `style` даёт
