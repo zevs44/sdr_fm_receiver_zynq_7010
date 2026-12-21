@@ -158,10 +158,6 @@ SD card inserted while the system is running.
 Compatibility with the firmware from alexsys87/sdr_fm_receiver_zynq_7010 is not
 guaranteed: settings migration is not supported. Install to a clean microSD card.
 
-#### Artifacts
-
-<!-- release-artifacts -->
-
 #### Installation
 
 Write the image to a clean microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
@@ -287,6 +283,10 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 Совместимость с прошивкой автора alexsys87/sdr_fm_receiver_zynq_7010
 не гарантируется: перенос настроек не поддерживается. Это первый выпуск прошивки
 от zevs44/sdr_fm_receiver_zynq_7010. Установка выполняется на чистую карту microSD.
+
+#### Артефакты
+
+<!-- release-artifacts -->
 
 #### Установка
 
