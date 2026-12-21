@@ -1,42 +1,48 @@
 name: 081 component uboot
-run-name: 081 component uboot · U-Boot ${{ inputs.version || 'pinned' }}
+run-name: 081 component uboot · ${{ inputs.variant }} · U-Boot ${{ inputs.version || 'pinned' }}
 
-# Собирает пару mainline U-Boot из uboot_src по закреплённому commit:
-# SPL boot.bin, u-boot.img для SD и uboot.bin для NAND (RT-017, роль 081).
-# QEMU загрузчик не проверяет: qemu_smoke.sh грузит ядро напрямую. Приёмка —
-# только на плате: SD-карта и запасная карта с парой author (BL-002, 41 §7.5).
-# Пара коммитится в bootloader/mainline/ после приёмки; релиз uboot-v… —
-# постоянная копия (M1, Q66).
+# Конвейер Компонента (WF-018): пара mainline U-Boot из uboot_src по
+# закреплённому commit: SPL boot.bin, u-boot.img для SD и uboot.bin для NAND.
+# Компонент публикуется по RT-019 ассетом Release с контрольной суммой,
+# размером и component-ref.txt; версия Компонента — SHA256 архива.
+# Проверка запуском: U-Boot в QEMU не запускается (qemu_smoke.sh грузит ядро
+# напрямую); граница проверки — приёмка на реальной плате в Конвейере продукта
+# (BL-002, BL-018). Приёмка пары 05.12.2026 — docs/technical_notes/05_uboot_build.md §7.5.
 on:
   workflow_dispatch:
     inputs:
+      variant:
+        description: "U-Boot component variant"
+        required: false
+        default: "mainline"
+        type: choice
+        options:
+          - mainline
       version:
-        description: "U-Boot version override (empty = pinned in config/uboot.env)"
+        description: "U-Boot version override (empty = pinned in uboot_src/config/uboot.env)"
         required: false
         default: ""
       commit:
         description: "U-Boot commit override, 40 hex characters (empty = pinned)"
         required: false
         default: ""
-      release:
-        description: "true = publish the uboot-v<version> release after board acceptance"
-        type: boolean
-        default: false
-      overwrite:
-        description: "true = replace an existing uboot-v<version> release"
-        type: boolean
-        default: false
 
 permissions:
-  contents: write   # релиз uboot-v…
+  contents: write   # публикация Компонента (Release)
 
 concurrency:
-  group: uboot-build
+  group: component-uboot-${{ inputs.variant }}
   cancel-in-progress: false
+
+env:
+  COMPONENT: uboot
+  COMPONENT_VARIANT: ${{ inputs.variant }}
+  # RT-010, T14: артефакт Компонента до публикации живёт 5 дней.
+  COMPONENT_RETENTION_DAYS: 5
 
 jobs:
   build:
-    name: 68.1 build pair
+    name: 01 build pair
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
@@ -44,25 +50,25 @@ jobs:
       UBOOT_COMMIT_OVERRIDE: ${{ inputs.commit }}
 
     steps:
-      - name: 1.1 Checkout
+      - name: 1.1 checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 1.2 Resolve the pin
+      - name: 1.2 resolve the pin
         id: pin
         run: |
           . uboot_src/config/uboot.env
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
           commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
-          # Артефакты пары относятся к коммиту U-Boot; то же значение под
-          # именем head_sha — так его ищет проверка WF-009.
+          # WF-009: имя артефакта содержит сокращённый коммит Компонента (этот
+          # репозиторий); коммит upstream U-Boot пишется в карточку как «База».
           {
             printf 'version=%s\n' "$version"
-            printf 'short=%s\n' "${commit:0:7}"
-            printf 'head_sha=%s\n' "${commit:0:7}"
+            printf 'commit=%s\n' "$commit"
+            printf 'sha=%s\n' "${GITHUB_SHA:0:7}"
           } >> "$GITHUB_OUTPUT"
-          printf 'U-Boot %s (%s)\n' "$version" "$commit"
+          printf 'U-Boot %s (%s), build commit %s\n' "$version" "$commit" "${GITHUB_SHA:0:7}"
 
-      - name: 1.3 Install the cross toolchain
+      - name: 1.3 install the cross toolchain
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
@@ -91,13 +97,13 @@ jobs:
           gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
           ./.standards/scripts/runner_diag.sh --check
 
-      - name: 1.5 Build the pair
+      - name: 1.5 build the pair
         run: bash uboot_src/scripts/build_uboot.sh
 
-      - name: 1.6 Upload the SD pair
+      - name: 1.6 upload the SD pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-sd
+          name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-sd
           path: |
             uboot_src/out/bootloader/boot.bin
             uboot_src/out/bootloader/u-boot.img
@@ -106,14 +112,13 @@ jobs:
             uboot_src/out/bootloader/sha256sums
             uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
-          # Артефакт Компонента до публикации — 5 дней (RT-004, T14);
-          # постоянная копия — Release (RT-019).
+          # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
 
-      - name: 1.7 Upload the NAND pair
+      - name: 1.7 upload the NAND pair
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uboot-mainline-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.head_sha }}-nand
+          name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-nand
           path: |
             uboot_src/out/bootloader/boot.bin
             uboot_src/out/bootloader/uboot.bin
@@ -122,73 +127,90 @@ jobs:
             uboot_src/out/bootloader/sha256sums
             uboot_src/out/bootloader/SIZE.txt
           if-no-files-found: error
-          # Артефакт Компонента до публикации — 5 дней (RT-004, T14).
+          # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
 
-      - name: 2.1 Publish the release
-        if: inputs.release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OVERWRITE: ${{ inputs.overwrite }}
+      - name: 1.8 pack and record source
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < uboot_src/out/bootloader/uboot.version)"
-          commit="$(tr -d '[:space:]' < uboot_src/out/bootloader/uboot.commit)"
-          date="$(date -u +%d.%m.%Y)"
-          tag="uboot-v$version"
-          # Название релиза Компонента — <вид> <вариант>, <ДД.ММ.ГГГГ>; язык
-          # в название не входит, он в заголовке карточки (RT-027).
-          title="uboot mainline, $date"
-          # Карточка Компонента по templates/component_release.md (RT-027):
-          # блок на каждом языке проекта, вид и вариант, тег, источник, база,
-          # версия SHA256, размер и дата публикации. Версия Компонента — SHA256
-          # манифеста sha256sums опубликованных файлов.
-          sha="$(sha256sum uboot_src/out/bootloader/sha256sums | cut -d' ' -f1)"
-          size_boot="$(wc -c < uboot_src/out/bootloader/boot.bin | tr -d ' ')"
-          size_img="$(wc -c < uboot_src/out/bootloader/u-boot.img | tr -d ' ')"
-          size_nand="$(wc -c < uboot_src/out/bootloader/uboot.bin | tr -d ' ')"
-          size_sum="$(wc -c < uboot_src/out/bootloader/sha256sums | tr -d ' ')"
-          total="$(( size_boot + size_img + size_nand + size_sum ))"
-          source="github.com/$GITHUB_REPOSITORY"
-          . uboot_src/config/uboot.env
-          card="$RUNNER_TEMP/release_notes.md"
+          sha7="${GITHUB_SHA:0:7}"
+          mkdir -p build
+          archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
+          tar -C uboot_src/out/bootloader -czf "$archive" \
+            boot.bin u-boot.img uboot.bin sha256sums SIZE.txt uboot.commit uboot.version
+          sum="$(sha256sum "$archive" | cut -d' ' -f1)"
+          printf '%s  %s\n' "$sum" "$(basename "$archive")" > "$archive.sha256"
+          stat -c %s "$archive" > build/SIZE.txt
           {
-            printf "## uboot mainline, %s (Русский)\n\n" "$date"
-            printf -- "- Тег: \`%s\`\n" "$tag"
-            printf -- "- Источник: \`%s\`, commit \`%s\`\n" "$source" "$commit"
-            printf -- "- База: U-Boot %s (upstream commit \`%s\`)\n" "$UBOOT_VERSION" "$UBOOT_COMMIT"
-            printf -- "- Версия: \`sha256:%s\`\n" "$sha"
-            printf -- "- Размер: \`%s\` байт\n" "$total"
-            printf -- "- Дата публикации: \`%s\`\n\n" "$date"
-            printf "## uboot mainline, %s (English)\n\n" "$date"
-            printf -- "- Tag: \`%s\`\n" "$tag"
-            printf -- "- Source: \`%s\`, commit \`%s\`\n" "$source" "$commit"
-            printf -- "- Base: U-Boot %s (upstream commit \`%s\`)\n" "$UBOOT_VERSION" "$UBOOT_COMMIT"
-            printf -- "- Version: \`sha256:%s\`\n" "$sha"
-            printf -- "- Size: \`%s\` bytes\n" "$total"
-            printf -- "- Published: \`%s\`\n" "$date"
-          } > "$card"
-          assets=(
-            uboot_src/out/bootloader/boot.bin
-            uboot_src/out/bootloader/u-boot.img
-            uboot_src/out/bootloader/uboot.bin
-            uboot_src/out/bootloader/sha256sums
-            uboot_src/out/bootloader/SIZE.txt
-            uboot_src/out/bootloader/uboot.commit
-            uboot_src/out/bootloader/uboot.version
-          )
-          exists="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
-          if [ -n "$exists" ] && [ "$OVERWRITE" != "true" ]; then
-            echo "ERROR: release $tag already exists (pass overwrite=true)" >&2
+            echo "component: ${COMPONENT}"
+            echo "source: github.com/${GITHUB_REPOSITORY}"
+            echo "version: ${sum}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "variant: ${COMPONENT_VARIANT}"
+            echo "identity: uboot=${COMPONENT_VARIANT}"
+          } > build/component-ref.txt
+          echo "OK: component version ${sum} ($(cat build/SIZE.txt) bytes)"
+
+      - name: 1.9 publish component
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha7="${GITHUB_SHA:0:7}"
+          tag="uboot-${COMPONENT_VARIANT}-${sha7}"
+          today="$(date -u +%d.%m.%Y)"
+          archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
+          sum="$(sha256sum "$archive" | cut -d' ' -f1)"
+          size="$(cat build/SIZE.txt)"
+          . uboot_src/config/uboot.env
+          base="U-Boot \`${UBOOT_VERSION}\` (upstream commit \`${UBOOT_COMMIT}\`)"
+          notes="tmp/uboot-notes.md"
+          mkdir -p tmp
+          # RT-027: карточка из release_notes.md по templates/component_release.md.
+          COMPONENT_VARIANT="$COMPONENT_VARIANT" \
+          RELEASE_TAG="$tag" \
+          SOURCE="github.com/${GITHUB_REPOSITORY}" \
+          COMMIT="$GITHUB_SHA" \
+          BASE="$base" \
+          SHA256="$sum" \
+          SIZE="$size" \
+          DATE="$today" \
+            node scripts/component_release.mjs . "$notes"
+          # RT-026: повторный прогон того же коммита не перезаписывает версию.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "ERROR: component $tag is already published; the source commit must change" >&2
             exit 1
           fi
-          if [ -n "$exists" ]; then
-            gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$tag" --title "$title" --notes-file "$card" --repo "$GITHUB_REPOSITORY"
-            exit 0
-          fi
-          gh release create "$tag" "${assets[@]}" \
-            --title "$title" --notes-file "$card" --repo "$GITHUB_REPOSITORY"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "uboot ${COMPONENT_VARIANT}, ${today}" --notes-file "$notes"
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
+            "$archive" "$archive.sha256" build/SIZE.txt build/component-ref.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "OK: published $tag"
+
+      - name: 1.10 write summary
+        if: always()
+        run: |
+          set -euo pipefail
+          sha7="${GITHUB_SHA:0:7}"
+          tag="uboot-${COMPONENT_VARIANT}-${sha7}"
+          {
+            echo "### Компонент U-Boot"
+            echo
+            echo "| Поле | Значение |"
+            echo "|---|---|"
+            echo "| Вид | \`${COMPONENT}\` |"
+            echo "| Вариант | \`${COMPONENT_VARIANT}\` |"
+            echo "| Тег | \`${tag}\` |"
+            if [ -f build/SIZE.txt ]; then
+              echo "| Размер архива | \`$(cat build/SIZE.txt)\` байт |"
+            fi
+            if [ -f build/component-ref.txt ]; then
+              echo "| Версия | \`sha256:$(sed -n 's/^version: //p' build/component-ref.txt)\` |"
+            fi
+            echo
+            echo "Граница проверки (BL-018): запуск U-Boot в QEMU не проверяется; приёмка — на реальной плате."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
   # Секреты и персональные данные не выводятся.

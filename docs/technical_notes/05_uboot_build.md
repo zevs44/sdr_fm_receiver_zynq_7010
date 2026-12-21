@@ -17,6 +17,13 @@
 - [5. Совместимость с образом](#5-совместимость-с-образом)
 - [6. Риски](#6-риски)
 - [7. Устройство решения](#7-устройство-решения)
+  - [7.1. Папки и файлы](#71-папки-и-файлы)
+  - [7.2. Сборка U-Boot](#72-сборка-u-boot)
+  - [7.3. Образ и релиз](#73-образ-и-релиз)
+  - [7.4. NAND](#74-nand)
+  - [7.5. Приёмка и порядок](#75-приёмка-и-порядок)
+  - [7.6. Что нужно обновить](#76-что-нужно-обновить)
+  - [7.7. Уточнения 04.12.2026](#77-уточнения-04122026)
 - [8. Источники](#8-источники)
 - [Граница проверки](#граница-проверки)
 
@@ -45,14 +52,14 @@ NAND-загрузчик — отдельный `uboot.bin` 2016.03 с окруж
 Репозиторий `BlackF1re/atlantian` (GPL-2.0) уже собирает SPL из mainline
 U-Boot без Vivado:
 
-- `config/u-boot.env`: U-Boot **2026.10**, коммит `5508406…`,
+- `config/u-boot.env` <!-- pathcheck: allow -->: U-Boot **2026.10**, коммит `5508406…`,
   defconfig `bitmain_antminer_s9_defconfig`;
-- `scripts/prepare-uboot-source.sh` — клон по закреплённому коммиту;
-- `scripts/patch-uboot-nand.sh` — патчи NAND, режим `--spl-loader`;
-- `scripts/build-uboot.sh` — `spl/boot.bin` и `u-boot.img`, проверки конфига,
+- `scripts/prepare-uboot-source.sh` <!-- pathcheck: allow --> — клон по закреплённому коммиту;
+- `scripts/patch-uboot-nand.sh` <!-- pathcheck: allow --> — патчи NAND, режим `--spl-loader`;
+- `scripts/build-uboot.sh` <!-- pathcheck: allow --> — `spl/boot.bin` <!-- pathcheck: allow --> и `u-boot.img`, проверки конфига,
   `sha256sums`;
-- `scripts/build-uboot-nand.sh` — NAND-вариант `uboot.bin` с FIT;
-- `board/uboot_bitmain-antminer-s9.dts`, `config/nand-layout.env`.
+- `scripts/build-uboot-nand.sh` <!-- pathcheck: allow --> — NAND-вариант `uboot.bin` с FIT;
+- `board/uboot_bitmain-antminer-s9.dts`, `config/nand-layout.env` <!-- pathcheck: allow -->.
 
 Их `BOOTCOMMAND`:
 
@@ -71,10 +78,10 @@ fatload mmc 0:1 0x03000000 boot.scr && source 0x03000000
 2. `prepare-uboot-source.sh`, `patch-uboot-nand.sh`, `build-uboot.sh`;
 3. проверка `boot.bin`, `u-boot.img`, контрактов конфига;
 4. приложение `sha256sums`, `uboot.commit`, `uboot.version`;
-5. публикация релиза `uboot-v2026.10` (постоянная копия) и артефакта;
+5. публикация релиза Компонента `uboot-mainline-<коммит>` (постоянная копия) и артефакта;
 
 Сборка U-Boot не входит в каждый прогон образа: только по запросу или при
-смене закреплённой версии. Постоянная копия пары — релиз `uboot-v…`.
+смене закреплённой версии. Постоянная копия пары — релиз `uboot-mainline-<коммит>`.
 
 ## 5. Совместимость с образом
 
@@ -136,7 +143,8 @@ workflow, переменная репозитория `DEFAULT_BOOTLOADER` ил�
 6. статические контракты: размеры SPL и `u-boot.img` под разделы, `bootcmd`
    в `strings u-boot.img`, `.config`, DT `bitmain-antminer-s9`, `sha256sums`;
 7. артефакт `uboot-mainline-<версия>-<коммит>`, при входе `release=true` —
-   релиз `uboot-v2026.10` с `sha256sums`, `uboot.version`, `uboot.commit`.
+   релиз `uboot-mainline-<коммит>` с архивом пары, `sha256sums`, `uboot.version`,
+   `uboot.commit`, `SIZE.txt` и `component-ref.txt` (RT-019, RT-020).
 
 QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит ядро напрямую. Приёмка —
 только на плате.
@@ -149,7 +157,7 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 артефакт своего варианта; `050 auto tag` срабатывает только для варианта по
 умолчанию, иначе ручная проверка `mainline` опубликует релиз.
 
-Пара коммитится в `bootloader/mainline/` после приёмки на плате; релиз `uboot-v…` —
+Пара коммитится в `bootloader/mainline/` после приёмки на плате; релиз `uboot-mainline-<коммит>` —
 постоянная копия и источник происхождения.
 
 Вариант виден явно: имя задания `02 build · <вариант>`, блок «Bootloader» в Summary
@@ -177,7 +185,7 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 3. NAND: `nand_install --full` с карты mainline, загрузка без карты; при отказе —
    восстановление образом с `bootloader=author`.
 4. После успешной приёмки SD и NAND — вход `release=true` в компонент (релиз
-   `uboot-v2026.10`) и смена `DEFAULT_BOOTLOADER` на `mainline`; авторская пара
+   `uboot-mainline-<коммит>`) и смена `DEFAULT_BOOTLOADER` на `mainline`; авторская пара
    остаётся доступной для сборки и восстановления.
 5. В заметках к релизу — раздел «Загрузчик»: источник пары, версия и коммит.
 
@@ -195,15 +203,15 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
   `uboot-mainline-<версия>-<коммит>-sd` и `-nand`.
 - `uboot_env*.bin` остаются в `bootloader/author/`; манифест `mainline` ссылается
   на них (данные платы, не версия U-Boot).
-- Новая стабильная версия U-Boot: слежение уведомляет, `config/uboot.env`
+- Новая стабильная версия U-Boot: слежение уведомляет, `uboot_src/config/uboot.env`
   меняется отдельным коммитом, прогон компонента и приёмка повторяются; значение
   по умолчанию автоматически не меняется.
 
 ## 8. Источники
 
 - Atlantian: <https://github.com/BlackF1re/atlantian>
-- `scripts/build-uboot.sh`: <https://github.com/BlackF1re/atlantian/blob/main/scripts/build-uboot.sh>
-- `config/u-boot.env`: <https://github.com/BlackF1re/atlantian/blob/main/config/u-boot.env>
+- `scripts/build-uboot.sh` <!-- pathcheck: allow -->: <https://github.com/BlackF1re/atlantian/blob/main/scripts/build-uboot.sh>
+- `config/u-boot.env` <!-- pathcheck: allow -->: <https://github.com/BlackF1re/atlantian/blob/main/config/u-boot.env>
 - U-Boot: <https://github.com/u-boot/u-boot>
 - Текущая цепочка загрузки и перемычки — `build.md`, `bootloader/README.md`.
 
