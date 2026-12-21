@@ -121,19 +121,36 @@ jobs:
             exit 1
           fi
           git fetch --tags --force
+          mark_skip() {
+            echo "skip: tag $version already has a published release; nothing to publish"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 050 auto tag: пропуск"
+              echo
+              echo "Тег \`$version\` уже имеет опубликованный релиз; публикация не требуется."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
             # RL-008: пропуск допустим только при существующем релизе. Тег без
             # релиза — несогласованное состояние; молчаливый пропуск скрывал
             # публикацию образа с чужого коммита (2026-12-06).
             if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "skip: tag $version already has a published release; nothing to publish"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              {
-                echo "### 050 auto tag: пропуск"
-                echo
-                echo "Тег \`$version\` уже имеет опубликованный релиз; публикация не требуется."
-              } >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+              mark_skip
+            fi
+            # Тег уже создан, а публикация идёт или ждёт очередь concurrency:
+            # ждём появления релиза до 5 минут, затем ошибка по RL-008.
+            pending="$(gh run list --workflow 010_build.yml --event workflow_dispatch \
+              --branch main --limit 20 --json status \
+              --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length' \
+              2>/dev/null || echo 0)"
+            if [ "${pending:-0}" -gt 0 ]; then
+              for _ in $(seq 1 15); do
+                sleep 20
+                if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                  mark_skip
+                fi
+              done
             fi
             echo "ERROR: tag $version exists without a published release (inconsistent state)." >&2
             echo "Delete the tag and rerun after the build is green." >&2
