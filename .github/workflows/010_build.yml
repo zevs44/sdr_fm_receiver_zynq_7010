@@ -312,18 +312,29 @@ jobs:
           fi
           echo "input artifacts verified"
 
-      - name: 2.9 Clone OpenWrt
+      # RT-019, RT-020: вариант mainline собирается из Компонента U-Boot в Release
+      # по неизменяемой версии (SHA-256 архива из configs/uboot_component.env);
+      # тег релиза — метка для человека. Вариант author поставляется готовым
+      # в bootloader/author/ и Компонентом не является.
+      - name: 2.9 Fetch U-Boot component
+        if: ${{ (inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline') == 'mainline' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOTLOADER: ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
+        run: bash scripts/fetch_uboot_component.sh "$BOOTLOADER"
+
+      - name: 2.10 Clone OpenWrt
         run: |
           git clone --depth 1 -b "${{ steps.tag.outputs.value }}" \
             "$OPENWRT_REPO" "$OPENWRT_DIR"
 
-      - name: 2.10 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
+      - name: 2.11 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'author' }}
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/apply.sh "./$OPENWRT_DIR"
 
       # Патчи могли лечь частично: сверяем, что затронуты ожидаемые файлы.
-      - name: 2.11 Audit patch layer
+      - name: 2.12 Audit patch layer
         run: |
           cd "$OPENWRT_DIR"
           git diff --stat
@@ -387,12 +398,12 @@ jobs:
 
       # `make defconfig` молча выбрасывает неразрешившиеся символы: без этой
       # проверки образ собирается без нужных пакетов и CI остаётся зелёным.
-      - name: 2.12 Verify config and packages
+      - name: 2.13 Verify config and packages
         run: |
           bash scripts/check_packages.sh "./$OPENWRT_DIR" configs/required_packages.txt
           bash scripts/check_config.sh "./$OPENWRT_DIR" configs/zynq_antminer_s9.config
 
-      - name: 2.13 Restore ccache
+      - name: 2.14 Restore ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # тот же каталог, что и CCACHE_DIR ниже: раньше кэш сохранялся из
@@ -402,7 +413,7 @@ jobs:
           restore-keys: |
             ccache-${{ steps.tag.outputs.value }}-
 
-      - name: 2.14 Download sources
+      - name: 2.15 Download sources
         timeout-minutes: 90
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -422,7 +433,7 @@ jobs:
             exit 1
           fi
 
-      - name: 2.15 Build
+      - name: 2.16 Build
         timeout-minutes: 300
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -524,7 +535,7 @@ jobs:
       # Имя образа формирует OpenWrt, коммита в нём нет; семь знаков коммита
       # делают файл однозначно сопоставимым с прогоном (WC-004). Потребители
       # ищут по маске (*sdcard*.img.gz, *.img.gz), правок не требуется.
-      - name: 2.16 Tag image with commit
+      - name: 2.17 Tag image with commit
         if: success() && inputs.package == ''
         run: |
           set -euo pipefail
@@ -543,7 +554,7 @@ jobs:
           fi
 
       # Проверка не только «файл существует», но и «образ работоспособен».
-      - name: 2.17 Verify image
+      - name: 2.18 Verify image
         if: success() && inputs.package == ''
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
@@ -551,7 +562,7 @@ jobs:
           bash scripts/check_kernel_config.sh "./$OPENWRT_DIR"
           bash scripts/verify_image.sh "./$OPENWRT_DIR/bin/targets/$TARGET/$SUBTARGET"
 
-      - name: 2.18 Collect build info
+      - name: 2.19 Collect build info
         if: always()
         env:
           # без этого `ccache -s` читает ~/.ccache и всегда показывает ноль
@@ -570,6 +581,12 @@ jobs:
             echo "date_utc        : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "bootloader      : $variant"
             echo "bootloader_src  : ${SOURCE:-unknown}"
+            if [ -f component-ref.txt ]; then
+              echo "component       : $(sed -n 's/^component: //p' component-ref.txt)"
+              echo "component_ref   : $(sed -n 's/^variant: //p' component-ref.txt) sha256:$(sed -n 's/^version: //p' component-ref.txt)"
+              echo "component_commit: $(sed -n 's/^commit: //p' component-ref.txt)"
+              echo "component_src   : $(sed -n 's/^source: //p' component-ref.txt)"
+            fi
             echo
             echo "config_sha256   : $(sha256sum "$OPENWRT_DIR/.config" 2>/dev/null | cut -d' ' -f1)"
             for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
@@ -598,6 +615,11 @@ jobs:
             echo "|---|---|"
             echo "| variant | \`$variant\` |"
             echo "| source | ${SOURCE:-unknown} |"
+            if [ -f component-ref.txt ]; then
+              echo "| component | \`$(sed -n 's/^component: //p' component-ref.txt)\` \`$(sed -n 's/^variant: //p' component-ref.txt)\` |"
+              echo "| component version | \`sha256:$(sed -n 's/^version: //p' component-ref.txt)\` |"
+              echo "| component commit | \`$(sed -n 's/^commit: //p' component-ref.txt)\` |"
+            fi
             for f in boot.bin u-boot.img uboot.bin; do
               [ -f "bootloader/$variant/$f" ] || continue
               echo "| sha256 $f | \`$(sha256sum "bootloader/$variant/$f" | cut -d' ' -f1)\` |"
@@ -608,7 +630,7 @@ jobs:
       # а мы отлаживаем именно падения: без этого шага каждая повторная сборка
       # начинается с нуля. Ключ уникален для прогона, restore-keys в шаге
       # «Restore ccache» находит самый свежий по префиксу.
-      - name: 2.19 Save ccache
+      - name: 2.20 Save ccache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -616,7 +638,7 @@ jobs:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ steps.tag.outputs.value }}-${{ github.run_id }}
 
-      - name: 2.20 Show failing logs
+      - name: 2.21 Show failing logs
         if: failure()
         run: |
           echo "===== tail of build.log ====="
@@ -633,7 +655,7 @@ jobs:
             find logs -name '*.txt' -size +0 2>/dev/null | head -20
           fi
 
-      - name: 2.21 Upload image
+      - name: 2.22 Upload image
         if: success() && inputs.package == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -643,6 +665,7 @@ jobs:
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.manifest
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/profiles.json
             ${{ env.OPENWRT_DIR }}/.config
+            component-ref.txt
           if-no-files-found: error
           # Артефакт прогона-источника релиза и последней успешной сборки —
           # не меньше 14 дней (RT-004, T12/T13); постоянная копия — ассет релиза (RL-003, RT-006).
@@ -652,7 +675,7 @@ jobs:
 
       # Логи нужны и при успехе: без базовой линии не с чем сравнивать,
       # а build.log — единственное место, куда ушёл весь вывод make world.
-      - name: 2.22 Upload build logs
+      - name: 2.23 Upload build logs
         id: upload_build_logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -671,7 +694,7 @@ jobs:
           retention-days: 7
           include-hidden-files: true
 
-      - name: 2.23 Artifact quota boundary
+      - name: 2.24 Artifact quota boundary
         if: always() && steps.upload_build_logs.outcome == 'failure'
         run: |
           echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"
@@ -929,12 +952,24 @@ jobs:
             # shellcheck source=/dev/null
             . "bootloader/$VARIANT/variant.env"
           fi
+          # RT-020: источник Компонента берётся из component-ref.txt, вложенного
+          # в артефакт образа; тег и номер прогона версией не считаются.
+          comp_ref="$(find artifacts -type f -name component-ref.txt | head -1 || true)"
+          comp_version=""
+          comp_commit=""
+          if [ -n "$comp_ref" ]; then
+            comp_version="$(sed -n 's/^version: //p' "$comp_ref")"
+            comp_commit="$(sed -n 's/^commit: //p' "$comp_ref")"
+          fi
           {
             echo
             echo "#### Загрузчик"
             echo
             echo "- вариант: \`$VARIANT\`"
             echo "- источник: ${SOURCE:-unknown}"
+            if [ -n "$comp_version" ]; then
+              echo "- компонент: \`sha256:$comp_version\`, коммит \`$comp_commit\`"
+            fi
           } >> artifacts-ru.md
           {
             echo
@@ -942,6 +977,9 @@ jobs:
             echo
             echo "- variant: \`$VARIANT\`"
             echo "- source: ${SOURCE_EN:-unknown}"
+            if [ -n "$comp_version" ]; then
+              echo "- component: \`sha256:$comp_version\`, commit \`$comp_commit\`"
+            fi
           } >> artifacts-en.md
           # Порядок блоков задаёт release_notes.json: первый маркер — русский,
           # второй — английский (RN-002).

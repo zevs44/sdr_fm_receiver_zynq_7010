@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+#
+# fetch_uboot_component.sh — загрузка пары U-Boot из Release Компонента (RT-019, RT-020).
+#
+# Использование:
+#   bash scripts/fetch_uboot_component.sh [вариант]
+#
+# Читает configs/uboot_component.env (COMPONENT, VERSION, SIZE), находит в релизах
+# репозитория ассет-архив с digest sha256:VERSION, сверяет контрольную сумму,
+# размер и component-ref.txt, распаковывает файлы пары в bootloader/<вариант>/
+# и кладёт component-ref.txt в корень репозитория — его вкладывает артефакт 010 build.
+#
+# Переменные окружения:
+#   BOOTLOADER — вариант загрузчика (по умолчанию mainline);
+#   GITHUB_REPOSITORY — owner/repo, в CI задан платформой;
+#   GH_TOKEN — токен gh, достаточно чтения.
+#
+# Сообщения консоли — на английском: журнал шага читают в конвейере.
+# Комментарии остаются на языке проекта.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG="${COMPONENT_CONFIG:-$HERE/configs/uboot_component.env}"
+VARIANT="${1:-${BOOTLOADER:-mainline}}"
+REPO="${GITHUB_REPOSITORY:-}"
+
+if [ ! -f "$CONFIG" ]; then
+  echo "ERROR: component config is missing: $CONFIG" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. "$CONFIG"
+
+COMPONENT="${COMPONENT:-}"
+VERSION="${VERSION:-}"
+SIZE="${SIZE:-}"
+
+if [ -z "$COMPONENT" ] || [ -z "$VERSION" ]; then
+  echo "ERROR: COMPONENT and VERSION must be set in $CONFIG" >&2
+  exit 1
+fi
+if ! printf '%s' "$VERSION" | grep -Eq '^[0-9a-f]{64}$'; then
+  echo "ERROR: component $COMPONENT version '$VERSION' is not a SHA-256" >&2
+  exit 1
+fi
+if [ -z "$REPO" ]; then
+  echo "ERROR: GITHUB_REPOSITORY is not set" >&2
+  exit 1
+fi
+if ! command -v gh >/dev/null 2>&1; then
+  echo "ERROR: gh is required to fetch the component release" >&2
+  exit 1
+fi
+
+BL_DIR="$HERE/bootloader/$VARIANT"
+if [ ! -f "$BL_DIR/variant.env" ]; then
+  echo "ERROR: unknown bootloader variant '$VARIANT' (no $BL_DIR/variant.env)" >&2
+  exit 1
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# Поиск релиза по неизменяемой версии: digest ассета — sha256:VERSION.
+# Тег релиза и номер прогона версией не считаются (RT-020).
+found_tag=""
+asset=""
+tags="$(gh release list --repo "$REPO" --limit 100 --json tagName -q '.[].tagName')"
+while IFS= read -r tag; do
+  [ -n "$tag" ] || continue
+  asset_name="$(gh api "repos/$REPO/releases/tags/$tag" \
+    --jq '.assets[] | select(.digest == "sha256:'"$VERSION"'") | select(.name | test("^'"$COMPONENT-$VARIANT"'-.*\\.tar\\.gz$")) | .name' 2>/dev/null | head -1 || true)"
+  asset_name="$(printf '%s\n' "$asset_name" | head -1)"
+  if [ -n "$asset_name" ]; then
+    found_tag="$tag"
+    asset="$asset_name"
+    break
+  fi
+done <<< "$tags"
+
+if [ -z "$found_tag" ] || [ -z "$asset" ]; then
+  echo "ERROR: component $COMPONENT version $VERSION is unavailable: no release asset matches sha256:$VERSION for variant $VARIANT" >&2
+  exit 1
+fi
+
+gh release download "$found_tag" --repo "$REPO" --pattern "$asset" --dir "$WORK"
+gh release download "$found_tag" --repo "$REPO" --pattern "$asset.sha256" --dir "$WORK"
+gh release download "$found_tag" --repo "$REPO" --pattern "component-ref.txt" --dir "$WORK"
+
+if [ ! -f "$WORK/$asset" ] || [ ! -f "$WORK/$asset.sha256" ] || [ ! -f "$WORK/component-ref.txt" ]; then
+  echo "ERROR: component $COMPONENT version $VERSION is incomplete: release $found_tag has no expected assets" >&2
+  exit 1
+fi
+
+actual="$(sha256sum "$WORK/$asset" | cut -d' ' -f1)"
+if [ "$actual" != "$VERSION" ]; then
+  echo "ERROR: component $COMPONENT version $VERSION checksum mismatch: got $actual" >&2
+  exit 1
+fi
+if [ -n "$SIZE" ]; then
+  actual_size="$(wc -c < "$WORK/$asset" | tr -d ' ')"
+  if [ "$actual_size" != "$SIZE" ]; then
+    echo "ERROR: component $COMPONENT version $VERSION size mismatch: expected $SIZE, got $actual_size" >&2
+    exit 1
+  fi
+fi
+if ! (cd "$WORK" && sha256sum -c "$asset.sha256" >/dev/null); then
+  echo "ERROR: component $COMPONENT version $VERSION: $asset.sha256 does not match $asset" >&2
+  exit 1
+fi
+
+for key in component source version commit variant identity; do
+  if ! grep -q "^${key}: " "$WORK/component-ref.txt"; then
+    echo "ERROR: component $COMPONENT version $VERSION: component-ref.txt has no '$key' field" >&2
+    exit 1
+  fi
+done
+ref_version="$(sed -n 's/^version: //p' "$WORK/component-ref.txt")"
+ref_version="${ref_version#sha256:}"
+ref_component="$(sed -n 's/^component: //p' "$WORK/component-ref.txt")"
+ref_variant="$(sed -n 's/^variant: //p' "$WORK/component-ref.txt")"
+if [ "$ref_component" != "$COMPONENT" ] || [ "$ref_version" != "$VERSION" ] || [ "$ref_variant" != "$VARIANT" ]; then
+  echo "ERROR: component $COMPONENT version $VERSION: component-ref.txt names $ref_component/$ref_variant/$ref_version" >&2
+  exit 1
+fi
+
+mkdir -p "$WORK/out"
+tar -xzf "$WORK/$asset" -C "$WORK/out"
+if ! (cd "$WORK/out" && sha256sum -c --quiet sha256sums); then
+  echo "ERROR: component $COMPONENT version $VERSION: archive files do not match sha256sums" >&2
+  exit 1
+fi
+for f in boot.bin u-boot.img uboot.bin sha256sums uboot.commit uboot.version; do
+  if [ ! -f "$WORK/out/$f" ]; then
+    echo "ERROR: component $COMPONENT version $VERSION: archive is missing $f" >&2
+    exit 1
+  fi
+  cp "$WORK/out/$f" "$BL_DIR/$f"
+done
+cp "$WORK/component-ref.txt" "$HERE/component-ref.txt"
+
+echo "OK: component $COMPONENT $VARIANT version $VERSION from release $found_tag (asset $asset) extracted to bootloader/$VARIANT"

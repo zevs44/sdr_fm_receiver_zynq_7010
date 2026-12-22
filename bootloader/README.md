@@ -94,6 +94,12 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 Пара пересобирается workflow `081 component uboot`; постоянная копия — релиз
 `uboot-mainline-<коммит>` (ассет-архив и `component-ref.txt`).
 
+Конвейер `010 build` для варианта `mainline` скачивает пару из релиза Компонента:
+версия задаётся SHA-256 архива в `configs/uboot_component.env`, контрольная сумма
+и размер сверяются до распаковки, а `component-ref.txt` вкладывается в артефакт
+образа `sdcard-…`. Файлы в `mainline/` — снимок принятой пары 05.12.2026 для
+локальной сборки; CI собирает образ из пары выбранной версии релиза.
+
 Источник пары — артефакты прогона `081 component uboot` `47533699893` (`#68`),
 собранные из `uboot_src/config/uboot.env` (commit `5508406…`) скриптом
 `uboot_src/scripts/build_uboot.sh`; контрольные суммы — `sha256sums`.
@@ -113,11 +119,14 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 ## Как это попадает в образ
 
-1. `scripts/apply.sh` читает `bootloader/<вариант>/variant.env`, сверяет
+1. `scripts/fetch_uboot_component.sh` (для варианта `mainline` в `010 build`)
+   скачивает и проверяет пару из релиза Компонента по SHA-256 из
+   `configs/uboot_component.env`, распаковывает файлы в `bootloader/mainline/`.
+2. `scripts/apply.sh` читает `bootloader/<вариант>/variant.env`, сверяет
    `sha256sums` и копирует файлы варианта, общие `uboot_env*` и `files/uEnv.txt`
    в `<openwrt>/antminer/`.
-2. Патч `0200` подменяет источники в `Build/zynq-sdcard` на `$(TOPDIR)/antminer/…`.
-3. Образ получает FAT-раздел с `boot.bin`, `u-boot.img`, `uEnv.txt`,
+3. Патч `0200` подменяет источники в `Build/zynq-sdcard` на `$(TOPDIR)/antminer/…`.
+4. Образ получает FAT-раздел с `boot.bin`, `u-boot.img`, `uEnv.txt`,
    `uboot_env.bin`, `uboot_env_nand.bin`, `system.bit.gz`, `fit.itb`.
 
 ## Как заменить

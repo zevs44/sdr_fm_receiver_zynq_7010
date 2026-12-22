@@ -290,8 +290,12 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic
 `boot.bin` и `uboot_env.bin` **не собираются**: пара автора поставляется готовой
 в `bootloader/author/`. Вариант `mainline` — собственная сборка U-Boot 2026.10:
 `boot.bin` и `u-boot.img` собирает `081_component_uboot.yml`, `uboot.bin` для NAND —
-копия `u-boot.img`. Вариант выбирается переменной `BOOTLOADER` или
-`vars.DEFAULT_BOOTLOADER` (по умолчанию `mainline`). U-Boot из OpenWrt 25.12
+копия `u-boot.img`. Конвейер `010 build` для варианта `mainline` скачивает пару
+из релиза Компонента по неизменяемой версии: SHA-256 архива задан в
+`configs/uboot_component.env`, контрольная сумма и размер сверяются до распаковки,
+`component-ref.txt` вкладывается в артефакт образа; локально ту же пару скачивает
+`scripts/fetch_uboot_component.sh mainline`. Вариант выбирается переменной
+`BOOTLOADER` или `vars.DEFAULT_BOOTLOADER` (по умолчанию `mainline`). U-Boot из OpenWrt 25.12
 (версия 2019.07) для этой платы не собирается — поддержка в upstream написана
 под U-Boot 2026.04, а FSBL для платы строится в Vitis, а не в OpenWrt.
 
