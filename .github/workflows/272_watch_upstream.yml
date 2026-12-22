@@ -81,6 +81,23 @@ jobs:
           } > "$summary"
           if [ "$code" -eq 0 ]; then
             echo "upstream versions are current" >> "$summary"
+            # RT-035: версия закреплена — открытый Issue об обновлении закрывается
+            # с комментарием и причиной completed (Q567).
+            if [ -f watch_versions.txt ]; then
+              while IFS='|' read -r kind name current latest source; do
+                [ -n "$kind" ] || continue
+                [ -n "$name" ] || continue
+                key="[update] [$kind]: $name"
+                existing="$(gh issue list --state open --search "$key in:title" --json number --jq '.[0].number // empty')"
+                [ -n "$existing" ] || continue
+                if [ "$DRY_RUN" = "true" ]; then
+                  echo "- DRY-RUN: issue is not closed: $existing ($key)" >> "$summary"
+                else
+                  gh issue close "$existing" --reason completed --comment "Закреплена версия $current — обновление не требуется (RT-035)." || exit 1
+                  echo "- closed: $existing ($key, $current)" >> "$summary"
+                fi
+              done < watch_versions.txt
+            fi
             cat "$summary" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
