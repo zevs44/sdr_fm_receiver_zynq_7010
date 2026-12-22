@@ -254,7 +254,7 @@ jobs:
               cancelled|skipped|neutral|stale) cut="$noise_cutoff" ;;
               *) continue ;;
             esac
-            # T09 RT-004: прогоны снятых имён живут 7 дней независимо от итога.
+            # T09 RT-004: прогоны снятых имён живут 5 дней (noise_days) независимо от итога.
             if ! grep -Fxq "$wf" "$RUNNER_TEMP/current_paths.txt"; then
               cut="$noise_cutoff"
             fi
