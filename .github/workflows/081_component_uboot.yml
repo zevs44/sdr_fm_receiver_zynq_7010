@@ -151,7 +151,23 @@ jobs:
           } > build/component-ref.txt
           echo "OK: component version ${sum} ($(cat build/SIZE.txt) bytes)"
 
-      - name: 1.9 publish component
+      - name: 1.9 checkout the Canon helper
+        env:
+          GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+          STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
+          STANDARDS_REF: ${{ vars.STANDARDS_REF }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STANDARDS_REPO" ] || [ -z "$STANDARDS_REF" ]; then
+            echo "ERROR: STANDARDS_REPO and STANDARDS_REF must be set (SS-025, WF-024)" >&2
+            exit 1
+          fi
+          if [ ! -f .standards/scripts/component_release.js ]; then
+            rm -rf .standards
+            gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+          fi
+
+      - name: 1.10 publish component
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -165,17 +181,24 @@ jobs:
           . uboot_src/config/uboot.env
           base="U-Boot \`${UBOOT_VERSION}\` (upstream commit \`${UBOOT_COMMIT}\`)"
           notes="tmp/uboot-notes.md"
-          mkdir -p tmp
+          notes_root="tmp/component-notes"
+          mkdir -p "$notes_root" tmp
+          cp release_notes.md "$notes_root/release_notes.md"
+          jq -n \
+            --arg kind "$COMPONENT" \
+            --arg variant "$COMPONENT_VARIANT" \
+            --arg date "$today" \
+            --arg tag "$tag" \
+            --arg source "github.com/${GITHUB_REPOSITORY}" \
+            --arg commit "$GITHUB_SHA" \
+            --arg sha256 "$sum" \
+            --arg size "$size" \
+            --arg published "$today" \
+            --arg base "$base" \
+            '{component: {kind:$kind, variant:$variant, date:$date, tag:$tag, source:$source, commit:$commit, sha256:$sha256, size:$size, published:$published, base:$base}}' \
+            > "$notes_root/release_notes.json"
           # RT-027: карточка из release_notes.md по templates/component_release.md.
-          COMPONENT_VARIANT="$COMPONENT_VARIANT" \
-          RELEASE_TAG="$tag" \
-          SOURCE="github.com/${GITHUB_REPOSITORY}" \
-          COMMIT="$GITHUB_SHA" \
-          BASE="$base" \
-          SHA256="$sum" \
-          SIZE="$size" \
-          DATE="$today" \
-            node scripts/component_release.mjs . "$notes"
+          node .standards/scripts/component_release.js "$notes_root" --output "$notes"
           # RT-026: повторный прогон того же коммита не перезаписывает версию.
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "ERROR: component $tag is already published; the source commit must change" >&2
@@ -188,7 +211,7 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           echo "OK: published $tag"
 
-      - name: 1.10 write summary
+      - name: 1.11 write summary
         if: always()
         run: |
           set -euo pipefail
