@@ -144,7 +144,7 @@ workflow, переменная репозитория `DEFAULT_BOOTLOADER` ил�
    в `strings u-boot.img`, `.config`, DT `bitmain-antminer-s9`, `sha256sums`;
 7. артефакт `uboot-mainline-<версия>-<коммит>`, при входе `release=true` —
    релиз `uboot-mainline-<коммит>` с архивом пары, `sha256sums`, `uboot.version`,
-   `uboot.commit`, `SIZE.txt` и `component-ref.txt` (RT-019, RT-020).
+   `uboot.commit`, `SIZE.txt` и `component-ref.txt`.
 
 QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит ядро напрямую. Приёмка —
 только на плате.
