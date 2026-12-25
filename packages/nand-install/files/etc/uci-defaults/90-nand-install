@@ -21,7 +21,7 @@ uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'NAND: dr
 
 uci -q add luci command >/dev/null 2>&1 || exit 0
 uci -q set luci.@command[-1].name='NAND: install (after dry-run)'
-uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'NAND: install' /sbin/nand_install --yes"
+uci -q set luci.@command[-1].command="/usr/libexec/antminer/run_logged 'NAND: install' /sbin/nand_install --full --yes"
 
 uci -q commit luci
 exit 0
