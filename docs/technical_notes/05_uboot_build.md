@@ -182,8 +182,9 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 2. SD: карта с `bootloader=mainline`, запасная — с `bootloader=author`.
    Проверяются баннер U-Boot 2026.10, `uEnv.txt`, диагностика и `BOOT: PASS`;
    при отказе меняется карта, NAND не тронута.
-3. NAND: `nand_install --full` с карты mainline, загрузка без карты; при отказе —
-   восстановление образом с `bootloader=author`.
+3. NAND: после `firstboot -y && reboot` на SD-карте — `nand_install --full --yes`
+   с карты mainline, загрузка без карты; при отказе — восстановление образом
+   с `bootloader=author`.
 4. После успешной приёмки SD и NAND — вход `release=true` в компонент (релиз
    `uboot-mainline-<коммит>`) и смена `DEFAULT_BOOTLOADER` на `mainline`; авторская пара
    остаётся доступной для сборки и восстановления.

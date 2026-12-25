@@ -18,7 +18,9 @@ the write order is kept, safety checks are added.
 
 The root filesystem is copied from `/rom` — the immutable part of the running
 system, not from the overlay layer. Temporary files and the SD card itself are
-therefore never copied.
+therefore never copied. Clear the SD card overlay before the install:
+`firstboot -y && reboot` (see Usage). Old settings in the overlay stay on the
+card and may distort the later board check.
 
 ## Safety model
 
@@ -49,13 +51,21 @@ therefore never copied.
 From the console (booted from the SD card):
 
 ```sh
-nand_install --dry-run          # check the plan, nothing is written
-nand_install                    # asks for the word INSTALL
+firstboot -y && reboot           # clear the SD card overlay and reboot
+nand_install --dry-run           # check the plan, nothing is written
+nand_install --full --yes        # write everything without the INSTALL prompt
+nand_install --full              # the same, but asks for INSTALL
 ```
 
+`--full` is the default: the root filesystem into UBI and the five partitions
+(`boot`, `uboot`, `uboot_env`, `fpga`, `kernel`). `--system` writes only UBI and
+leaves the bootloader untouched. Without `--yes` the script asks for the word
+`INSTALL`.
+
 From LuCI: *System → Commands* has two entries, `NAND: dry-run (nothing
-written)` and `NAND: install (after dry-run)`. Run the dry-run first; the
-install entry works only within 10 minutes after it.
+written)` and `NAND: install (after dry-run)`. The second runs
+`nand_install --full --yes`. Run the dry-run first; the install entry works
+only within 10 minutes after it.
 
 ## Limits
 

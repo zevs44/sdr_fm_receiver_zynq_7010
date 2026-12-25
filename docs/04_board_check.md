@@ -87,15 +87,17 @@ top of the image. On this board it lives in the free space of the SD card. If an
 old `/myscripts/run_diag_board.sh` remains in the overlay, it hides the new copy,
 and the log mixes two builds.
 
-Clear the overlay before checking:
+Clear the overlay before testing a new image and before a NAND install:
 
 ```sh
 firstboot -y && reboot
 ```
 
-The command also removes the configuration: network settings, MAC and hostname
-are created anew on the first boot. A new card does not need this step. Do not
-run it on a system whose settings you want to keep.
+The command removes the change layer and the settings; after `reboot` the board
+boots from a clean `/rom`. Run it whenever the card was used before: after
+changing the image, before the diagnostics and before `nand_install` (section 9).
+Network settings, MAC and hostname are created anew on the first boot. A new card
+does not need this step. Do not run it on a system whose settings you want to keep.
 
 ## 4. Running it
 
@@ -304,12 +306,19 @@ and the file `uboot.bin` in the FAT partition. The script refuses `--full` unles
 `boot.bin` contains the NAND driver (`OnDie ECC` in the author SPL or
 `Micron on-die ECC` in the mainline SPL).
 
-From the board console, booted from the SD card:
+From the board console, booted from the SD card, after clearing the overlay
+(section 3):
 
 ```sh
-/sbin/nand_install --dry-run    # checks and plan, stamp valid for 10 minutes
-/sbin/nand_install --yes        # root filesystem to UBI, then five partitions
+firstboot -y && reboot             # run once and wait for the boot to finish
+/sbin/nand_install --dry-run       # checks and plan, stamp valid for 10 minutes
+/sbin/nand_install --full --yes    # root filesystem to UBI, then five partitions
 ```
+
+`--full` is the default: the root filesystem into UBI and the five partitions
+(`boot`, `uboot`, `uboot_env`, `fpga`, `kernel`). `--system` writes only UBI and
+leaves the bootloader untouched. Without `--yes` the script asks for the word
+`INSTALL`.
 
 Then:
 
@@ -362,7 +371,7 @@ OOB; with it the comparison differs at the first page boundary (character 2049).
 Expected: two lines, `copy 1: OK` and `copy 2: OK`. `nanddump` reads the data
 with on-die ECC correction, and it must match the file byte for byte. If `cmp`
 printed `differ`, the copy differs or the OOB key is wrong: repeat
-`nand_install --yes` and check the install log.
+`nand_install --full --yes` and check the install log.
 
 ## 11. Transferring the log
 
