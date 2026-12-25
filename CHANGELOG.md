@@ -4,6 +4,204 @@
 (W-59); машинный блок артефактов подставляет конвейер по маркеру
 `<!-- release-artifacts -->`. Языки и происхождение — `release_notes.json`.
 
+## v1.0.3 — 2026-12-25
+
+### OpenWrt для Antminer S9, v1.0.3 (Русский)
+
+> Образ OpenWrt 25.12.7 для контрольной платы Antminer S9 (Zynq-7010).
+
+#### Кратко
+
+Выпуск образа OpenWrt 25.12.7 для контрольной платы Antminer S9 (Zynq-7010).
+OpenWrt 25.12.7 не поддерживает эту плату: в сборке используются доработки платы
+из прошивки автора
+([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
+и его 19 пакетов; образ из них собирает этот проект. Система загружается с карты
+microSD или из внутренней флеш-памяти NAND. Загрузчик U-Boot 2026.10 собран
+из исходников в этом проекте. В образ входят диагностика, установка в NAND,
+обработка кнопок, измерение температуры и поддержка SD-карты, вставленной во
+время работы. В выпуске исправлена команда установки в NAND в LuCI и уточнена
+инструкция по установке и проверке платы.
+
+#### Ключевые изменения
+
+- Команда `NAND: install (after dry-run)` в LuCI выполняет полную установку
+  в NAND, включая разделы загрузчика, без запроса слова INSTALL.
+- Инструкция по установке в NAND и проверке платы дополнена: перед установкой
+  и проверкой очищайте временные настройки карты командой `firstboot -y && reboot`,
+  описаны режимы `--full`, `--system` и `--yes`.
+
+#### Изменения
+
+##### Новое
+
+- Изменений нет.
+
+##### Изменено
+
+- Команда `NAND: install (after dry-run)` в LuCI запускает `nand_install --full --yes`:
+  записывает корневую файловую систему в UBI и разделы загрузчика.
+- Документация установки в NAND и проверки платы: добавлен шаг `firstboot -y && reboot`,
+  описаны режимы `--full`, `--system`, `--yes`.
+
+##### Исправлено
+
+- Изменений нет.
+
+##### Удалено
+
+- Изменений нет.
+
+##### Безопасность
+
+- Изменений нет.
+
+#### Совместимость и обновление
+
+Совместимость с прошивкой автора alexsys87/sdr_fm_receiver_zynq_7010
+не гарантируется: перенос настроек не поддерживается. Установка выполняется
+на чистую карту microSD.
+
+#### Артефакты
+
+<!-- release-artifacts -->
+
+#### Установка
+
+Записать образ на чистую карту microSD (Rufus, Win32 Disk Imager или `dd`) и вставить
+в плату. Перемычки JP1–JP4 = `0 1 0 1`: JP2 и JP4 — в положение 1, JP1 и JP3 —
+в 0. Установка в NAND —
+<https://github.com/zevs44/sdr_fm_receiver_zynq_7010/blob/main/docs/03_nand_install_ru.md>.
+
+#### Проверено и не проверено
+
+**Проверено**
+
+- На реальной плате проверен образ `b3b166e` (OpenWrt 25.12.7): загрузка с карты
+  и из NAND, установка в NAND с проверкой чтением, загрузка из NAND без карты,
+  диагностика `41/0/6`, команда `TEMP: board temperature`.
+
+**Не проверено**
+
+- Образ `v1.0.3` на реальной плате: проверка на плате не выполнялась.
+- Собственный битстрим FPGA: образ использует штатный битстрим автора.
+- Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
+  на устройстве ALSA.
+
+#### Происхождение
+
+Форк репозитория автора: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
+Битстрим взят из релиза автора; загрузчик — собственная сборка U-Boot 2026.10
+(mainline). Отличия форка — `fork_changes.md`.
+
+#### База сборки
+
+OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
+
+#### Полная история
+
+[Сравнить v1.0.2…v1.0.3](https://github.com/zevs44/sdr_fm_receiver_zynq_7010/compare/v1.0.2...v1.0.3)
+
+---
+
+<a id="english"></a>
+
+### OpenWrt for the Antminer S9, v1.0.3 (English)
+
+> OpenWrt 25.12.7 image for the Antminer S9 control board (Zynq-7010).
+
+#### Summary
+
+The OpenWrt 25.12.7 image release for the Antminer S9 control board (Zynq-7010).
+OpenWrt 25.12.7 does not support this board: the build uses the board support
+from the author's firmware
+([alexsys87/sdr_fm_receiver_zynq_7010](https://github.com/alexsys87/sdr_fm_receiver_zynq_7010))
+and the author's 19 packages; this project builds the image from them. The system
+boots from a microSD card or from the internal NAND flash. The U-Boot 2026.10
+bootloader is built from source in this project. The image includes diagnostics,
+NAND installation, button handling, temperature measurement and support for an
+SD card inserted while the system is running. This release fixes the NAND
+installation command in LuCI and updates the installation and board check
+instructions.
+
+#### Key changes
+
+- The LuCI command `NAND: install (after dry-run)` performs a full NAND
+  installation, including the bootloader partitions, without asking for INSTALL.
+- The NAND installation and board check instructions are expanded: clear the
+  card overlay with `firstboot -y && reboot` before installation and checks,
+  and the `--full`, `--system` and `--yes` options are documented.
+
+#### Changes
+
+##### Added
+
+- Nothing.
+
+##### Changed
+
+- The LuCI command `NAND: install (after dry-run)` runs `nand_install --full --yes`:
+  it writes the root filesystem to UBI and the bootloader partitions.
+- NAND installation and board check documentation: added the `firstboot -y && reboot`
+  step and described the `--full`, `--system` and `--yes` options.
+
+##### Fixed
+
+- Nothing.
+
+##### Removed
+
+- Nothing.
+
+##### Security
+
+- Nothing.
+
+#### Compatibility and upgrade
+
+Compatibility with the firmware from alexsys87/sdr_fm_receiver_zynq_7010 is not
+guaranteed: settings migration is not supported. Install to a clean microSD card.
+
+#### Artifacts
+
+<!-- release-artifacts -->
+
+#### Installation
+
+Write the image to a clean microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
+into the board. Jumpers JP1-JP4 = `0 1 0 1`: JP2 and JP4 in position 1, JP1 and
+JP3 in 0. NAND installation —
+<https://github.com/zevs44/sdr_fm_receiver_zynq_7010/blob/main/docs/03_nand_install.md>.
+
+#### Verification
+
+**Checked**
+
+- On the real board, image `b3b166e` (OpenWrt 25.12.7) was checked: boot from the
+  card and from NAND, NAND installation with read-back verification, boot from
+  NAND without a card, diagnostics `41/0/6`, the `TEMP: board temperature` command.
+
+**Not checked**
+
+- The `v1.0.3` image on the real board: board verification was not performed.
+- The project's own FPGA bitstream: the image uses the author's stock bitstream.
+- Sound on the PCM5102 analog output: the check covers playback on the ALSA
+  device only.
+
+#### Origin
+
+A fork of the author's repository: <https://github.com/alexsys87/sdr_fm_receiver_zynq_7010>.
+The bitstream comes from the author's release; the bootloader is the project's
+own build of U-Boot 2026.10 (mainline). The fork delta — `fork_changes.md`.
+
+#### Build base
+
+OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
+
+#### Full history
+
+[Compare v1.0.2…v1.0.3](https://github.com/zevs44/sdr_fm_receiver_zynq_7010/compare/v1.0.2...v1.0.3)
+
 ## v1.0.2 — 2026-12-21
 
 ### OpenWrt для Antminer S9, v1.0.2 (Русский)
