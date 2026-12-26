@@ -1,0 +1,8 @@
+{
+  "check_name": "01 checks",
+  "actionlint_version": "1.7.12",
+  "shellcheck_version": "0.10.0",
+  "cleanup_cron": "0 3 * * *",
+  "watch_cron": "0 6 * * *",
+  "artifacts_cron": "0 4 * * *"
+}
