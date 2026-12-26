@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${STANDARDS_TOKEN}" ]; then
-            echo "SKIP: STANDARDS_TOKEN не задан; клон Канона и проверка не выполнялись (CP-021)" > structure-check.txt
+            echo "SKIP: STANDARDS_TOKEN не задан; клон Канона и проверка не выполнялись (CP-021)" > "${RUNNER_TEMP}/structure-check.txt"
             exit 0
           fi
           if [ -z "$STANDARDS_REF" ]; then
@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f .standards/scripts/fetch_linters.sh ]; then
-            echo "SKIP: клон Канона .standards отсутствует; анализаторы не устанавливались (CP-021)" >> structure-check.txt
+            echo "SKIP: клон Канона .standards отсутствует; анализаторы не устанавливались (CP-021)" >> "${RUNNER_TEMP}/structure-check.txt"
             exit 0
           fi
           sh .standards/scripts/fetch_linters.sh
@@ -79,14 +79,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f .standards/scripts/check_all.js ]; then
-            if [ -f structure-check.txt ] && grep -q "^SKIP:" structure-check.txt; then
+            if [ -f "${RUNNER_TEMP}/structure-check.txt" ] && grep -q "^SKIP:" "${RUNNER_TEMP}/structure-check.txt"; then
               exit 0
             fi
-            echo "SKIP: клон Канона .standards отсутствует; проверка Канона не выполнялась (CP-021)" > structure-check.txt
+            echo "SKIP: клон Канона .standards отсутствует; проверка Канона не выполнялась (CP-021)" > "${RUNNER_TEMP}/structure-check.txt"
             exit 0
           fi
           code=0
-          node .standards/scripts/check_all.js . 2>&1 | tee structure-check.txt || code=$?
+          node .standards/scripts/check_all.js . 2>&1 | tee "${RUNNER_TEMP}/structure-check.txt" || code=$?
           if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
 
       - name: 1.6 upload report
@@ -94,7 +94,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: structure-check-${{ github.sha }}
-          path: structure-check.txt
+          path: ${{ runner.temp }}/structure-check.txt
           if-no-files-found: warn
           retention-days: 7
 
