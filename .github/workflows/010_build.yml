@@ -910,15 +910,15 @@ jobs:
           cat artifacts/SHA256SUMS artifacts/SIZE.txt
           ls -l "$img"
 
-      # RN-001–RN-005: текст заметок живёт в CHANGELOG.md продукта; конвейер
-      # подставляет только машинные данные — таблицу артефактов по маркеру
-      # `<!-- release-artifacts -->` и строку Source-Run (RT-012).
+      # RN-004, Q583: заметки — раздел CHANGELOG.md; конвейер подставляет
+      # только машинные строки: Source-Run (RT-012) и сокращённый коммит.
+      # Маркер `<!-- release-artifacts -->` и таблица ассетов не нужны:
+      # файлы и суммы показывает страница релиза.
       - name: 4.5 Build release notes
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
-          VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
           if [ ! -f CHANGELOG.md ]; then
             echo "ERROR: CHANGELOG.md is missing; the release notes come from it (RN-004)." >&2
@@ -940,81 +940,17 @@ jobs:
             echo "ERROR: CHANGELOG.md has no section for $TAG (RN-004)." >&2
             exit 1
           fi
-          if ! grep -q '<!-- release-artifacts -->' notes-body.md; then
-            echo "ERROR: the $TAG section has no release-artifacts marker." >&2
-            exit 1
-          fi
-          size="$(wc -c < "$IMG" | tr -d ' ')"
-          # TX-019: в русском тексте разряды разделяются пробелами.
-          size_ru="$(printf '%s' "$size" | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1 \2/;ta')"
-          sha="$(cut -d' ' -f1 artifacts/SHA256SUMS)"
-          name="$(basename "$IMG")"
           short="${TAG_SHA:0:7}"
+          # Остаточный маркер старого формата удаляется; таблица ассетов
+          # и сведения о сборке не подставляются (RN-001, RN-004).
           {
-            echo "| Файл | Размер | SHA-256 |"
-            echo "|---|---|---|"
-            echo "| \`$name\` | $size_ru байт | \`$sha\` |"
+            sed -e '/^[[:space:]]*<!-- release-artifacts -->[[:space:]]*$/d' notes-body.md
             echo
-            echo "Прогон-источник: $RUN_ID, коммит \`$short\`."
-          } > artifacts-ru.md
-          {
-            echo "| File | Size | SHA-256 |"
-            echo "|---|---|---|"
-            echo "| \`$name\` | $size bytes | \`$sha\` |"
-            echo
-            echo "Source run: $RUN_ID, commit \`$short\`."
-          } > artifacts-en.md
-          if [ -f "bootloader/$VARIANT/variant.env" ]; then
-            # shellcheck source=/dev/null
-            . "bootloader/$VARIANT/variant.env"
-          fi
-          # RT-020: источник Компонента берётся из component-ref.txt, вложенного
-          # в артефакт образа; тег и номер прогона версией не считаются.
-          comp_ref="$(find artifacts -type f -name component-ref.txt | head -1 || true)"
-          comp_version=""
-          comp_commit=""
-          if [ -n "$comp_ref" ]; then
-            comp_version="$(sed -n 's/^version: //p' "$comp_ref")"
-            comp_commit="$(sed -n 's/^commit: //p' "$comp_ref")"
-          fi
-          {
-            echo
-            echo "#### Загрузчик"
-            echo
-            echo "- вариант: \`$VARIANT\`"
-            echo "- источник: ${SOURCE:-unknown}"
-            if [ -n "$comp_version" ]; then
-              echo "- компонент: \`sha256:$comp_version\`, коммит \`$comp_commit\`"
-            fi
-          } >> artifacts-ru.md
-          {
-            echo
-            echo "#### Bootloader"
-            echo
-            echo "- variant: \`$VARIANT\`"
-            echo "- source: ${SOURCE_EN:-unknown}"
-            if [ -n "$comp_version" ]; then
-              echo "- component: \`sha256:$comp_version\`, commit \`$comp_commit\`"
-            fi
-          } >> artifacts-en.md
-          # Порядок блоков задаёт release_notes.json: первый маркер — русский,
-          # второй — английский (RN-002).
-          awk -v ru=artifacts-ru.md -v en=artifacts-en.md '
-            index($0, "<!-- release-artifacts -->") {
-              n += 1
-              f = (n == 1) ? ru : en
-              while ((getline line < f) > 0) print line
-              close(f)
-              next
-            }
-            { print }
-          ' notes-body.md > release-notes.md
-          # RT-012: прогон-источник фиксируется в теле релиза до публикации;
-          # по этой строке чистка сохраняет его артефакт (RT-004, RT-009).
-          {
-            echo
+            # RT-012: прогон-источник фиксируется в теле релиза до публикации;
+            # по этой строке чистка сохраняет его артефакт (RT-004, RT-009).
             echo "Source-Run: $RUN_ID"
-          } >> release-notes.md
+            echo "Коммит: \`$short\`"
+          } > release-notes.md
           cat release-notes.md
 
       - name: 4.6 Publish release
