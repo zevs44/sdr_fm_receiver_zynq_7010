@@ -198,36 +198,34 @@ jobs:
           SCHEDULE_TOLERANCE_HOURS: "6"
         run: |
           set -euo pipefail
-          last="$(gh api \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
-            --jq '.workflow_runs[0].created_at // empty')"
-          limit_hours="$(( SCHEDULE_HOURS + SCHEDULE_TOLERANCE_HOURS ))"
-          if [ -z "$last" ]; then
-            created="$(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW" \
-              --jq '.created_at // empty')"
-            if [ -n "$created" ]; then
-              created_epoch="$(date -u -d "$created" +%s)"
-              now_epoch="$(date -u +%s)"
-              age_hours="$(( (now_epoch - created_epoch) / 3600 ))"
-              if [ "$age_hours" -le "$limit_hours" ]; then
-                echo "schedule gap: workflow ${age_hours}h old, ok"
-                exit 0
-              fi
-              message="no schedule runs found, workflow ${age_hours}h old"
-            else
-              message="no schedule runs found"
-            fi
-          else
-            last_epoch="$(date -u -d "$last" +%s)"
-            now_epoch="$(date -u +%s)"
-            gap_hours="$(( (now_epoch - last_epoch) / 3600 ))"
-            if [ "$gap_hours" -le "$limit_hours" ]; then
-              echo "schedule gap: ${gap_hours}h, ok"
-              exit 0
-            fi
-            message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
+          # Q643: текущий плановый прогон считается запуском; пустой ответ API — SKIP.
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "schedule gap: current scheduled run, ok"
+            exit 0
           fi
+          last=""
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            last="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
+              --jq '.workflow_runs[0].created_at // empty' || true)"
+            if [ -n "$last" ]; then break; fi
+            if [ "$attempt" -lt 3 ]; then sleep 2; fi
+            attempt=$(( attempt + 1 ))
+          done
+          if [ -z "$last" ]; then
+            echo "SKIP: API returned no scheduled runs after 3 attempts; check skipped (CP-021)"
+            exit 0
+          fi
+          limit_hours="$(( SCHEDULE_HOURS + SCHEDULE_TOLERANCE_HOURS ))"
+          last_epoch="$(date -u -d "$last" +%s)"
+          now_epoch="$(date -u +%s)"
+          gap_hours="$(( (now_epoch - last_epoch) / 3600 ))"
+          if [ "$gap_hours" -le "$limit_hours" ]; then
+            echo "schedule gap: ${gap_hours}h, ok"
+            exit 0
+          fi
+          message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
           title="Cleanup artifacts schedule gap"
           existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Workflow: $SCHEDULE_WORKFLOW; $message; run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

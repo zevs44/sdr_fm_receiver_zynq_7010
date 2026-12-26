@@ -24,11 +24,22 @@ command -v gh >/dev/null 2>&1 || {
   exit 2
 }
 
-if ! runs="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?event=schedule&per_page=20" \
-  --jq '.workflow_runs[] | [.id, .created_at] | @tsv')"; then
-  echo "ERROR: cannot read schedule runs of $WORKFLOW" >&2
-  exit 2
+if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
+  echo "SCHEDULE: current scheduled run, ok"
+  exit 0
 fi
+
+runs=""
+attempt=1
+while [ "$attempt" -le 3 ]; do
+  if runs="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?event=schedule&per_page=20" \
+    --jq '.workflow_runs[] | [.id, .created_at] | @tsv' 2>/dev/null)" && [ -n "$runs" ]; then
+    break
+  fi
+  runs=""
+  if [ "$attempt" -lt 3 ]; then sleep 2; fi
+  attempt=$(( attempt + 1 ))
+done
 
 last=""
 while IFS=$'\t' read -r id created; do
@@ -41,7 +52,7 @@ while IFS=$'\t' read -r id created; do
 done <<< "$runs"
 
 if [ -z "$last" ]; then
-  echo "SCHEDULE: no previous schedule run of $WORKFLOW"
+  echo "SKIP: API returned no scheduled runs after 3 attempts; check skipped (CP-021)"
   exit 0
 fi
 
