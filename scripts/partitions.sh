@@ -9,15 +9,18 @@
 #   bash scripts/partitions.sh root-index <образ>   # номер раздела rootfs
 #
 # Зачем: `sfdisk -d` разбирался в трёх местах — qemu_smoke, verify_image и
-# workflow 67. Формат вывода `sfdisk` зависит от версии; один разбор даёт
+# конвейере. Формат вывода `sfdisk` зависит от версии; один разбор даёт
 # одинаковый результат во всех проверках.
 #
 # Ограничение: разбор рассчитан на MBR — rootfs с типом 83, FAT с типами
-# 0b/0c/0e/ef. Переход OpenWrt на GPT потребует отдельного разбора (Q113).
+# 0b/0c/0e/ef. Переход OpenWrt на GPT потребует отдельного разбора.
 #
 # Сообщения консоли — на английском: журнал шага читают в конвейере.
 
 set -euo pipefail
+
+FAT_TYPES='^(b|c|e|0b|0c|0e|ef)$'
+ROOT_TYPE='83'
 
 usage() {
   echo "usage: partitions.sh list|fat-offset|root-offset|root-index <image>" >&2
@@ -41,13 +44,13 @@ case "$CMD" in
     parts
     ;;
   fat-offset)
-    parts | awk '$3 ~ /^(b|c|e|0b|0c|0e|ef)$/ { print $1 * 512; exit }'
+    parts | awk -v re="$FAT_TYPES" '$3 ~ re { print $1 * 512; exit }'
     ;;
   root-offset)
-    parts | awk '$3 == "83" { print $1 * 512; exit }'
+    parts | awk -v t="$ROOT_TYPE" '$3 == t { print $1 * 512; exit }'
     ;;
   root-index)
-    parts | awk '$3 == "83" { print NR; exit }'
+    parts | awk -v t="$ROOT_TYPE" '$3 == t { print NR; exit }'
     ;;
   *)
     usage

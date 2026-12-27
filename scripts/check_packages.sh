@@ -22,8 +22,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OWRT="${1:-$HERE/openwrt}"
-LIST="${2:-$HERE/configs/required_packages.txt}"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
+OWRT="${1:-$HERE/$OPENWRT_DIR}"
+LIST="${2:-$HERE/$REQUIRED_PACKAGES_CONFIG}"
 INFO="$OWRT/tmp/.packageinfo"
 
 if [ ! -f "$INFO" ]; then

@@ -28,10 +28,42 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(process.argv[2] || ".");
-const OPENWRT_URL = "https://github.com/openwrt/openwrt.git";
-const OPENWRT_SLUG = "openwrt/openwrt";
-const VERSION_FILE = ".openwrt-version";
 const STABLE_TAG = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
+
+/** Константы проекта: configs/project.env (BL-016), без повтора литералов в коде. */
+function readProjectEnv() {
+  const file = path.join(ROOT, "configs", "project.env");
+  if (!fs.existsSync(file)) {
+    throw new Error(`project constants file is missing: ${file}`);
+  }
+  const env = {};
+  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const at = trimmed.indexOf("=");
+    if (at <= 0) continue;
+    const key = trimmed.slice(0, at).trim();
+    let value = trimmed.slice(at + 1).trim();
+    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+    env[key] = value;
+  }
+  for (const key of ["OPENWRT_REPO_URL", "OPENWRT_UPSTREAM_SLUG", "OPENWRT_VERSION_FILE"]) {
+    if (!env[key]) throw new Error(`configs/project.env has no ${key}`);
+  }
+  return env;
+}
+
+const PROJECT = (() => {
+  try {
+    return readProjectEnv();
+  } catch (err) {
+    console.log(`ERROR: ${err.message}`);
+    process.exit(1);
+  }
+})();
+const OPENWRT_URL = PROJECT.OPENWRT_REPO_URL;
+const OPENWRT_SLUG = PROJECT.OPENWRT_UPSTREAM_SLUG;
+const VERSION_FILE = PROJECT.OPENWRT_VERSION_FILE;
 
 /** Сравнение стабильных тегов vX.Y.Z по числам (не по алфавиту). */
 function compareVersions(a, b) {

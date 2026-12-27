@@ -5,28 +5,55 @@
 # Использование:
 #   bash scripts/update_expected_artifacts.sh
 #
-# Зачем: хеши входных файлов (загрузчик, битстрим, uEnv.txt) проверяются до
-# сборки. После любой правки этих файлов хеш нужно обновить, иначе шаг
-# «Verify input artifacts» останавливает сборку. Скрипт убирает ручной шаг.
+# Зачем: хеши входных файлов (загрузчики из манифестов вариантов, битстрим,
+# uEnv.txt) проверяются до сборки. После любой правки этих файлов хеш нужно
+# обновить, иначе шаг «Verify input artifacts» останавливает сборку. Список
+# файлов берётся из bootloader/*/variant.env и configs/project.env (BL-016),
+# а не из литералов скрипта. Скрипт убирает ручной шаг.
 #
 # Сообщения консоли — на английском: журнал шага читают в конвейере.
 # Комментарии остаются на языке проекта.
 
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/.." && pwd)"
-OUT="$HERE/expected_artifacts.sha256"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
 
-cd "$ROOT"
+OUT="$HERE/scripts/expected_artifacts.sha256"
+cd "$HERE"
 
 files=()
+add_file() {
+  local f="$1" existing
+  for existing in "${files[@]:-}"; do
+    [ "$existing" = "$f" ] && return 0
+  done
+  files+=("$f")
+}
+
 shopt -s nullglob
-for f in bootloader/*/boot.bin bootloader/*/u-boot.img bootloader/*/uboot.bin \
-         bootloader/*/uboot_env.bin bootloader/*/uboot_env_nand.bin \
-         bitstream/system.bit.gz files/uEnv.txt; do
+for variant_env in bootloader/*/variant.env; do
+  dir="$(dirname "$variant_env")"
+  # shellcheck disable=SC2046  # списки файлов через пробел из variant.env
+  for f in $(bootloader_value "$dir" FILES) $(bootloader_value "$dir" ENV_FILES); do
+    case "$f" in
+      /*) path="$f" ;;
+      *)
+        if [ -f "$dir/$f" ]; then path="$dir/$f"; else path="bootloader/$f"; fi
+        ;;
+    esac
+    if [ -f "$path" ]; then
+      add_file "$path"
+    else
+      echo "WARNING: file is missing, skipped: $path" >&2
+    fi
+  done
+done
+for f in "bitstream/$BITSTREAM_FILE" "$UENV_FILE"; do
   if [ -f "$f" ]; then
-    files+=("$f")
+    add_file "$f"
   else
     echo "WARNING: file is missing, skipped: $f" >&2
   fi

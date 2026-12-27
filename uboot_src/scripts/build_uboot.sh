@@ -7,7 +7,7 @@
 #
 # Вход: config/uboot.env (закреплённый commit), config/nand_layout.env.
 # Выход: out/bootloader/{boot.bin,u-boot.img,uboot.bin,uboot.commit,
-#        uboot.version,sha256sums}; пару забирает workflow 68.
+#        uboot.version,sha256sums}; пару забирает workflow 081 component uboot.
 #
 # Один SPL обслуживает SD и NAND (Q73): драйверы MMC/FAT и NAND собраны вместе.
 # Один U-Boot умеет обе цепочки: SD читает uEnv.txt, NAND — разделы fpga/kernel.

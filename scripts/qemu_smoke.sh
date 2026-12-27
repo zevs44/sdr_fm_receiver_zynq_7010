@@ -29,9 +29,15 @@
 
 set -euo pipefail
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
 IMG_GZ="${1:?usage: qemu_smoke.sh <sdcard.img.gz> [timeout-seconds] [diag-script]}"
-TIMEOUT="${2:-180}"
+TIMEOUT="${2:-$QEMU_DEFAULT_TIMEOUT}"
 DIAG="${3:-}"
+MANIFEST="$HERE/$IMAGE_EXPECTATIONS"
 if [ -n "$DIAG" ] && [ ! -f "$DIAG" ]; then
   echo "ERROR: diagnostics script '$DIAG' not found" >&2
   exit 1
@@ -50,9 +56,9 @@ echo "   size: $(wc -c < "$WORK/disk.img") bytes"
 
 # Модель SD-карты в QEMU принимает только размер-степень-двойки, а образ
 # усечён (31 МБ при разделах 16 + 200 МБ). Дополняем нулями до ближайшей
-# степени двойки не меньше 256 МБ: если образ вырастет, truncate не урежет его.
+# степени двойки не меньше QEMU_DISK_MIN_MB: если образ вырастет, truncate не урежет его.
 need="$(wc -c < "$WORK/disk.img")"
-size=$((256 * 1024 * 1024))
+size=$(( QEMU_DISK_MIN_MB * 1024 * 1024 ))
 while [ "$size" -lt "$need" ]; do
   size=$((size * 2))
 done
@@ -62,7 +68,6 @@ echo "   size for QEMU: $size bytes"
 echo "== locating the FAT partition =="
 # Номер корневого раздела не зашит: он берётся из разметки образа, чтобы
 # проверка пережила смену раскладки (root= в командной строке ядра).
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fat_off="$(bash "$HERE/scripts/partitions.sh" fat-offset "$WORK/disk.img")"
 root_part="$(bash "$HERE/scripts/partitions.sh" root-index "$WORK/disk.img")"
 if [ -z "$fat_off" ]; then
@@ -72,16 +77,17 @@ fi
 [ -n "$root_part" ] || root_part=2
 echo "   FAT at offset $fat_off, root partition #$root_part"
 
-echo "== extracting fit.itb =="
+echo "== extracting $FIT_FILE =="
 export MTOOLS_SKIP_CHECK=1
-mcopy -i "$WORK/disk.img@@$fat_off" ::fit.itb "$WORK/fit.itb"
+mcopy -i "$WORK/disk.img@@$fat_off" "::$FIT_FILE" "$WORK/fit.itb"
 dumpimage -l "$WORK/fit.itb"
 
-# Свежая диагностика кладётся рядом с fit.itb в FAT-раздел. Гостю она доступна
+# Свежая диагностика кладётся рядом с FIT в FAT-раздел. Гостю она доступна
 # как раздел /dev/mmcblk0p1; запуск идёт через sh, права не требуются.
+FAT_DIAG="$(basename "$DIAG_SCRIPT")"
 if [ -n "$DIAG" ]; then
   echo "== staging the diagnostics script into the FAT partition =="
-  mcopy -o -i "$WORK/disk.img@@$fat_off" "$DIAG" ::run_diag_board.sh
+  mcopy -o -i "$WORK/disk.img@@$fat_off" "$DIAG" "::$FAT_DIAG"
 fi
 
 echo "== extracting the kernel and DTB =="
@@ -168,7 +174,7 @@ exec 3<>"$FIFO"
 
 set +e
 timeout "$TIMEOUT" qemu-system-arm \
-  -M xilinx-zynq-a9 -m 512 -display none -monitor none \
+  -M "$QEMU_MACHINE" -m "$QEMU_MEMORY_MB" -display none -monitor none \
   -serial null -serial stdio \
   -kernel "$WORK/kernel.uImage" -dtb "$WORK/board-qemu.dtb" \
   -append "console=ttyPS0,115200 root=/dev/mmcblk0p${root_part} rw rootwait" \
@@ -208,19 +214,34 @@ fi
 # Готовность — не «файл исполняемый» и не «консоль появилась», а «uci-defaults
 # применились»: успешные файлы /etc/uci-defaults удаляются в конце их обработки.
 # Поэтому ждём исчезновения наших скриптов, а не появления консоли.
+# Список файлов, исчезновение которых означает, что uci-defaults применились,
+# и путь диагностики в образе — из configs/image_expectations.txt.
+WAIT_EXPR=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  if [ -z "$WAIT_EXPR" ]; then
+    WAIT_EXPR="[ -e $f ]"
+  else
+    WAIT_EXPR="$WAIT_EXPR || [ -e $f ]"
+  fi
+done < <(manifest_section "$MANIFEST" qemu_wait_absent)
+[ -n "$WAIT_EXPR" ] || WAIT_EXPR="false"
+DIAG_IN_IMAGE="$(manifest_section "$MANIFEST" qemu_diag_path | head -1)"
+[ -n "$DIAG_IN_IMAGE" ] || DIAG_IN_IMAGE="/myscripts/$FAT_DIAG"
+
 if [ "$booted" -eq 1 ]; then
   printf '\n' >&3
   sleep 1
   if [ -n "$DIAG" ]; then
     echo "== running the staged diagnostics script (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/run_diag_board.sh ]; then sh /boot/run_diag_board.sh --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/run_diag_board.sh --profile qemu; fi\n' >&3
+    printf 'i=0; while [ $i -lt 180 ] && { %s; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/%s ]; then sh /boot/%s --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/%s --profile qemu; fi\n' "$WAIT_EXPR" "$FAT_DIAG" "$FAT_DIAG" "$FAT_DIAG" >&3
   else
-    echo "== running /myscripts/run_diag_board.sh (qemu profile) =="
+    echo "== running $DIAG_IN_IMAGE (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { [ -e /etc/uci-defaults/99_antminer_setup ] || [ -e /etc/uci-defaults/91_board_scripts ]; }; do i=$((i+1)); sleep 1; done; /myscripts/run_diag_board.sh --profile qemu\n' >&3
+    printf 'i=0; while [ $i -lt 180 ] && { %s; }; do i=$((i+1)); sleep 1; done; %s --profile qemu\n' "$WAIT_EXPR" "$DIAG_IN_IMAGE" >&3
   fi
-  wait_log 'RESULT: (PASS|FAIL)' 180 || true
+  wait_log 'RESULT: (PASS|FAIL)' "$TIMEOUT" || true
 fi
 
 # Завершение: команда poweroff, затем сигнал по таймауту-обёртке.

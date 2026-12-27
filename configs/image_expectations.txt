@@ -1,0 +1,74 @@
+# Справочник ожиданий собранного образа (verify_image.sh, qemu_smoke.sh).
+# Секции: [имя], строки — значения; комментарии с #. Список меняется вместе
+# с платой и патчами, а не в коде скриптов (BL-014, BL-016).
+
+# Дополнительные файлы FAT-раздела сверх манифеста варианта загрузчика.
+[fat_extra]
+uEnv.txt
+fit.itb
+system.bit.gz
+
+# Подстроки, которые обязаны быть в fit.itb.
+[fit_contains]
+antminer
+
+# Узлы DTB: подстрока в дереве устройства.
+[dtb_nodes]
+fm-radio@43c60000
+axi_i2s_adi@43c00000
+audio_clock
+sound
+
+# Метки DTB: строка label = "<имя>"; в дереве устройства.
+[dtb_labels]
+boot
+uboot
+fpga
+uboot_env
+kernel
+rootfs
+s9:red:usr
+s9:green:usr
+s9:red:inner
+reset
+ip_get
+s9:buzzer
+
+[dtb_contains]
+xadc
+
+[rootfs_files]
+usr/bin/fm_radio
+usr/bin/csdr
+usr/bin/mympd
+sbin/nand_install
+etc/uci-defaults/99_antminer_setup
+etc/fw_env.config
+etc/uci-defaults/91_board_scripts
+etc/uci-defaults/95_antminer_feeds
+etc/uci-defaults/98_antminer_leds
+myscripts/run_diag_board.sh
+myscripts/run_read_temperature.sh
+usr/libexec/rpcd/fmradio
+etc/init.d/fmradio
+etc/rc.button/vendor
+etc/hotplug.d/button/00_log
+usr/libexec/antminer/run_logged
+etc/nanorc
+etc/profile.d/antminer.sh
+
+[rootfs_modules]
+zynq_fm_radio.ko
+gpio-button-hotplug.ko
+
+[rootfs_paths]
+/www/luci-static/resources/view/fmradio/
+
+# Файлы, исчезновение которых в госте означает, что uci-defaults применились.
+[qemu_wait_absent]
+/etc/uci-defaults/99_antminer_setup
+/etc/uci-defaults/91_board_scripts
+
+# Путь диагностики в образе для профиля qemu.
+[qemu_diag_path]
+/myscripts/run_diag_board.sh

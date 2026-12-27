@@ -16,7 +16,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OWRT="${1:-$HERE/openwrt}"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
+OWRT="${1:-$HERE/$OPENWRT_DIR}"
 
 CONF="$(find "$OWRT/build_dir" -type f -path '*/linux-*/linux-*/.config' 2>/dev/null \
   | sort -V | tail -1 || true)"
@@ -26,7 +30,7 @@ if [ -z "$CONF" ]; then
   exit 1
 fi
 
-KERNEL_OPTIONS="$HERE/configs/required_kernel_options.txt"
+KERNEL_OPTIONS="$HERE/$REQUIRED_KERNEL_OPTIONS_CONFIG"
 if [ ! -f "$KERNEL_OPTIONS" ]; then
   echo "ERROR: kernel option list $KERNEL_OPTIONS is missing" >&2
   exit 1

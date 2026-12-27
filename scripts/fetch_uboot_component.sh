@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 #
-# fetch_uboot_component.sh — загрузка пары U-Boot из Release Компонента (RT-019, RT-020).
+# fetch_uboot_component.sh — подготовка пары загрузчика варианта BOOTLOADER.
 #
 # Использование:
 #   bash scripts/fetch_uboot_component.sh [вариант]
 #
-# Читает configs/uboot_component.env (COMPONENT, VERSION, SIZE), находит в релизах
-# репозитория ассет-архив с digest sha256:VERSION, сверяет контрольную сумму,
-# размер и component-ref.txt, распаковывает файлы пары в bootloader/<вариант>/
-# и кладёт component-ref.txt в корень репозитория — его вкладывает артефакт 010 build.
+# Если variant.env объявляет COMPONENT, пара скачивается из Release Компонента
+# (RT-019, RT-020): configs/uboot_component.env задаёт COMPONENT, VERSION, SIZE;
+# в релизах репозитория ищется ассет-архив с digest sha256:VERSION, сверяются
+# контрольная сумма, размер и component-ref.txt; файлы распаковываются в
+# bootloader/<вариант>/, component-ref.txt кладётся в корень репозитория.
+# Если COMPONENT не объявлен, пара поставляется файлами репозитория: скрипт
+# сверяет их наличие и sha256sums.
 #
 # Переменные окружения:
-#   BOOTLOADER — вариант загрузчика (по умолчанию mainline);
+#   BOOTLOADER — вариант загрузчика (по умолчанию BOOTLOADER_DEFAULT);
 #   GITHUB_REPOSITORY — owner/repo, в CI задан платформой;
 #   GH_TOKEN — токен gh, достаточно чтения.
 #
@@ -21,9 +24,41 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CONFIG="${COMPONENT_CONFIG:-$HERE/configs/uboot_component.env}"
-VARIANT="${1:-${BOOTLOADER:-mainline}}"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
+CONFIG="${COMPONENT_CONFIG:-configs/uboot_component.env}"
+case "$CONFIG" in
+  /*) ;;
+  *) CONFIG="$HERE/$CONFIG" ;;
+esac
+VARIANT="${1:-${BOOTLOADER:-$BOOTLOADER_DEFAULT}}"
 REPO="${GITHUB_REPOSITORY:-}"
+
+BL_DIR="$HERE/bootloader/$VARIANT"
+if [ ! -f "$BL_DIR/variant.env" ]; then
+  echo "ERROR: unknown bootloader variant '$VARIANT' (no $BL_DIR/variant.env)" >&2
+  exit 1
+fi
+COMPONENT="$(bootloader_value "$BL_DIR" COMPONENT)"
+VARIANT_COMPONENT="$COMPONENT"
+
+if [ -z "$COMPONENT" ]; then
+  if ! (cd "$BL_DIR" && sha256sum -c --quiet sha256sums); then
+    echo "ERROR: checksum mismatch in bootloader/$VARIANT (sha256sums)" >&2
+    exit 1
+  fi
+  # shellcheck disable=SC2046  # список файлов через пробел из variant.env
+  for f in $(bootloader_value "$BL_DIR" FILES); do
+    if [ ! -f "$BL_DIR/$f" ]; then
+      echo "ERROR: bootloader/$VARIANT/$f is missing" >&2
+      exit 1
+    fi
+  done
+  echo "OK: bootloader variant $VARIANT is shipped from the repository"
+  exit 0
+fi
 
 if [ ! -f "$CONFIG" ]; then
   echo "ERROR: component config is missing: $CONFIG" >&2
@@ -32,12 +67,16 @@ fi
 # shellcheck source=/dev/null
 . "$CONFIG"
 
-COMPONENT="${COMPONENT:-}"
+CONFIG_COMPONENT="${COMPONENT:-}"
 VERSION="${VERSION:-}"
 SIZE="${SIZE:-}"
 
-if [ -z "$COMPONENT" ] || [ -z "$VERSION" ]; then
+if [ -z "$CONFIG_COMPONENT" ] || [ -z "$VERSION" ]; then
   echo "ERROR: COMPONENT and VERSION must be set in $CONFIG" >&2
+  exit 1
+fi
+if [ "$CONFIG_COMPONENT" != "$VARIANT_COMPONENT" ]; then
+  echo "ERROR: variant $VARIANT expects component '$VARIANT_COMPONENT', config names '$CONFIG_COMPONENT'" >&2
   exit 1
 fi
 if ! printf '%s' "$VERSION" | grep -Eq '^[0-9a-f]{64}$'; then
@@ -50,12 +89,6 @@ if [ -z "$REPO" ]; then
 fi
 if ! command -v gh >/dev/null 2>&1; then
   echo "ERROR: gh is required to fetch the component release" >&2
-  exit 1
-fi
-
-BL_DIR="$HERE/bootloader/$VARIANT"
-if [ ! -f "$BL_DIR/variant.env" ]; then
-  echo "ERROR: unknown bootloader variant '$VARIANT' (no $BL_DIR/variant.env)" >&2
   exit 1
 fi
 
@@ -131,7 +164,8 @@ if ! (cd "$WORK/out" && sha256sum -c --quiet sha256sums); then
   echo "ERROR: component $COMPONENT version $VERSION: archive files do not match sha256sums" >&2
   exit 1
 fi
-for f in boot.bin u-boot.img uboot.bin sha256sums uboot.commit uboot.version; do
+# shellcheck disable=SC2086  # список файлов через пробел из configs/project.env
+for f in $UBOOT_COMPONENT_REQUIRED_FILES; do
   if [ ! -f "$WORK/out/$f" ]; then
     echo "ERROR: component $COMPONENT version $VERSION: archive is missing $f" >&2
     exit 1

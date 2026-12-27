@@ -94,7 +94,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 Пара пересобирается workflow `081 component uboot`; постоянная копия — релиз
 `uboot-mainline-<коммит>` (ассет-архив и `component-ref.txt`).
 
-Конвейер `010 build` для варианта `mainline` скачивает пару из релиза Компонента:
+Конвейер `010 build` для варианта с `COMPONENT` в `variant.env` (`mainline`) скачивает пару из релиза Компонента:
 версия задаётся SHA-256 архива в `configs/uboot_component.env`, контрольная сумма
 и размер сверяются до распаковки, а `component-ref.txt` вкладывается в артефакт
 образа `sdcard-…`. Файлы в `mainline/` — снимок принятой пары 05.12.2026 для
@@ -109,8 +109,9 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 ## Как выбирается вариант
 
 - Вручную в конвейере: вход `bootloader=author|mainline`.
-- Для push-сборок: переменная репозитория `DEFAULT_BOOTLOADER` (сейчас `mainline`).
-- Локально: `BOOTLOADER=mainline bash scripts/apply.sh`.
+- Для push-сборок: `BOOTLOADER_DEFAULT` в `configs/project.env` (сейчас `mainline`);
+  переменная репозитория `DEFAULT_BOOTLOADER` используется 050 и именем прогона.
+- Локально: `BOOTLOADER_DEFAULT` (как для push-сборок) или `BOOTLOADER=author bash scripts/apply.sh`.
 - Артефакт: `sdcard-<вариант>-<тег>-<commit>`; файл образа:
   `…-sdcard-<вариант>-<commit>.img.gz`.
 - Summary прогона содержит блок «Bootloader»: вариант, источник, SHA-256.
@@ -119,7 +120,7 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 ## Как это попадает в образ
 
-1. `scripts/fetch_uboot_component.sh` (для варианта `mainline` в `010 build`)
+1. `scripts/fetch_uboot_component.sh` (для варианта с `COMPONENT` в `variant.env`, `mainline`)
    скачивает и проверяет пару из релиза Компонента по SHA-256 из
    `configs/uboot_component.env`, распаковывает файлы в `bootloader/mainline/`.
 2. `scripts/apply.sh` читает `bootloader/<вариант>/variant.env`, сверяет
@@ -137,7 +138,8 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 2. Проверить на плате по `docs/technical_notes/05_uboot_build.md` §7.5.
 3. После приёмки положить файлы в `mainline/`, пересчитать `sha256sums`
    (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.
-4. Переключить `DEFAULT_BOOTLOADER` на `mainline`, когда приёмка завершена.
+4. Вариант по умолчанию задаёт `BOOTLOADER_DEFAULT` в `configs/project.env`; при смене
+   обновить и переменную репозитория `DEFAULT_BOOTLOADER` (050, имя прогона).
 
 Пара `author` меняется только новым релизом автора: положить файлы в `author/`,
 пересчитать `sha256sums`, обновить таблицу и `fork_changes.md`, пересобрать образ.

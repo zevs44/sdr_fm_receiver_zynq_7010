@@ -23,8 +23,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OWRT="${1:-$HERE/openwrt}"
-REQ="${2:-$HERE/configs/zynq_antminer_s9.config}"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
+OWRT="${1:-$HERE/$OPENWRT_DIR}"
+REQ="${2:-$(project_config_path)}"
 CONF="$OWRT/.config"
 
 if [ ! -f "$CONF" ]; then
@@ -113,15 +117,18 @@ done < "$REQ"
 # Имя файла берём шаблоном и версией сортировки: при смене ядра оно станет
 # config-6.18, config-7.0 и т. п. Каталог цели берётся из запрошенного конфига.
 TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$REQ" | head -1)"
-KCONF="$(find "$OWRT/target/linux/${TARGET:-zynq}" -maxdepth 1 -name 'config-[0-9]*' 2>/dev/null | sort -V | tail -1 || true)"
+if [ -z "$TARGET" ]; then
+  TARGET="$(project_target)"
+fi
+KCONF="$(find "$OWRT/target/linux/$TARGET" -maxdepth 1 -name 'config-[0-9]*' 2>/dev/null | sort -V | tail -1 || true)"
 if [ -z "$KCONF" ]; then
   echo
-  echo "ERROR: no config-<version> in target/linux/${TARGET:-zynq} — target not found or patches did not apply." >&2
+  echo "ERROR: no config-<version> in target/linux/$TARGET — target not found or patches did not apply." >&2
   fail=$((fail + 1))
 else
   echo
   echo "== kernel options in $(basename "$KCONF") =="
-  KERNEL_OPTIONS="$HERE/configs/required_kernel_options.txt"
+  KERNEL_OPTIONS="$HERE/$REQUIRED_KERNEL_OPTIONS_CONFIG"
   if [ ! -f "$KERNEL_OPTIONS" ]; then
     echo "ERROR: kernel option list $KERNEL_OPTIONS is missing" >&2
     fail=$((fail + 1))

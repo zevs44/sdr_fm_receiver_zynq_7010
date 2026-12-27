@@ -1,0 +1,27 @@
+# Справочник ожиданий слоя патчей (scripts/check_patch_layer.sh, шаг 2.12).
+# Пути файлов — относительно target/linux/<цель>/ дерева OpenWrt (цель из
+# configs/project.env → BUILD_CONFIG). Формат строк:
+#   file|<путь>                        файл создан или изменён патчами
+#   content|<путь>|<подстрока>         файл содержит подстроку
+#   kernel_config_glob|<маска>         файл конфига ядра config-<версия>
+#   kernel_config_content|<подстрока>  конфиг ядра содержит подстроку
+
+file|image/Makefile
+file|base-files/etc/board.d/02_network
+file|patches/0001-dts-add-antminer-s9.patch
+file|patches/0002-dts-antminer-s9-led-aliases.patch
+file|patches/0003-dts-antminer-s9-pl.patch
+file|patches/0004-dts-antminer-s9-nand.patch
+file|patches/0005-dts-antminer-s9-led.patch
+file|patches/0006-dts-antminer-s9-input.patch
+file|patches/0007-dts-antminer-s9-sd-detect.patch
+file|Makefile
+content|patches/0003-dts-antminer-s9-pl.patch|fm-radio@43c60000
+content|patches/0004-dts-antminer-s9-nand.patch|label = "uboot_env"
+content|patches/0007-dts-antminer-s9-sd-detect.patch|cd-gpios
+content|Makefile|nand
+kernel_config_glob|config-[0-9]*
+kernel_config_content|CONFIG_SOUND=y
+kernel_config_content|CONFIG_SND_SOC_ADI_AXI_I2S=y
+kernel_config_content|CONFIG_MTD_RAW_NAND=y
+kernel_config_content|CONFIG_MTD_NAND_PL35X=y

@@ -134,29 +134,30 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic   # образ �
 Workflow `.github/workflows/010_build.yml` запускается:
 
 - вручную (`workflow_dispatch`, можно указать тег OpenWrt, пакет и параллельность);
-- при изменениях в `packages/`, `target_patches/`, `configs/`, `files/`,
-  `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`, `CHANGELOG.md`,
-  `release_notes.json`, `.github/workflows/010_build.yml`.
+- при изменениях входов сборки: `packages/`, `target_patches/`, `configs/`, `files/`,
+  `bootloader/`, `bitstream/`, `scripts/`, `.openwrt-version`, `release_notes.json`,
+  `.github/workflows/010_build.yml`. Заметки `CHANGELOG.md` в фильтр не входят:
+  их правка сборку не запускает (BL-033).
 
 Образ и итоговый `.config` выкладываются артефактом `sdcard-<вариант>-<тег>-<хеш>`;
-имя файла внутри тоже содержит вариант и хеш коммита (шаг `2.15 Tag image with commit`).
+имя файла внутри тоже содержит вариант и хеш коммита (шаг `2.17 Tag image with commit`).
 `build.log`, `retry.log`, `.config`, `build-info.txt`, `patch-status.txt` и `openwrt/logs/`
-выкладываются артефактом `build-logs-<run_id>-<хеш>` — **всегда**, не только при падении:
+выкладываются артефактом `build-logs-<вариант>-<run_id>-<хеш>` — **всегда**, не только при падении:
 без успешного лога не с чем сравнивать.
 
 Сборка идёт как `make -k world`: при ошибке она не останавливается на первом
 пакете, а доводит проход и печатает **все** сломанные пакеты. Это экономит
 полный прогон (~1,5 ч) на каждый следующий дефект.
 
-`.github/workflows/272_watch_upstream.yml` раз в сутки (04:00 UTC) проверяет новые стабильные релизы
+`.github/workflows/272_watch_upstream.yml` раз в сутки (06:00 UTC) проверяет новые стабильные релизы
 OpenWrt: если тег новее, чем в `.openwrt-version`, **сначала проверяет, что патч-слой на него
 ложится** (клон тега + `git apply --check` каждого патча), и только потом обновляет файл и
 запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
 `.openwrt-version` не укажет на сломанную версию.
 
 `.github/workflows/270_cleanup_runs.yml` раз в сутки запускает чистку истории Actions:
-успешные прогоны хранятся 14 дней, упавшие и требующие разбора — 30, отменённые
-и пропущенные — 7. Сохраняются всегда прогоны по тегам, текущий прогон,
+успешные и упавшие прогоны хранятся 14 дней, отменённые и пропущенные — 5
+(RT-004, T04–T06). Сохраняются всегда прогоны по тегам, текущий прогон,
 по одному последнему прогону каждого итога на workflow и прогоны, названные строкой
 `Source-Run: <номер>` в теле релиза. Параметры (`workflow`,
 `success_days`, `failed_days`, `noise_days`, `dry_run`) задаются при ручном запуске;
@@ -256,8 +257,9 @@ gh workflow run 010_build.yml -f tag=vX.Y.Z -f overwrite=true
 `Source-Run` подставляются конвейером. Списка коммитов в заметках нет (RN-005):
 для полной истории даётся ссылка на сравнение версий.
 
-**Важно:** образ хранится в Actions 90 дней, диагностические журналы — 30.
-Постоянная копия результата — файл, приложенный к релизу.
+**Важно:** артефакт образа хранится в Actions 14 дней, диагностические отчёты
+(логи сборки, QEMU, shellcheck) — 7 дней (RT-004); постоянная копия результата —
+файл, приложенный к релизу.
 
 ### Что проверяется до и после сборки
 
@@ -265,10 +267,10 @@ gh workflow run 010_build.yml -f tag=vX.Y.Z -f overwrite=true
 |---|---|---|
 | `shellcheck`, `actionlint` | шаг `lint` | ошибки в скриптах и YAML workflow |
 | `scripts/expected_artifacts.sha256` + магия битстрима | шаг «Verify input artifacts» | битый коммит, порча переводов строк, подмена двоичного файла |
-| ожидаемые файлы в диффе | шаг «Audit patch layer» | патч лёг частично или не лёг вовсе |
+| `scripts/check_patch_layer.sh` + `configs/patch_layer.txt` | шаг «Audit patch layer» | патч лёг частично или не лёг вовсе |
 | `scripts/check_config.sh` | шаг «Verify config» | `defconfig` без сообщения исключил пакет или поменял значение |
 | `scripts/check_packages.sh` | шаг «Verify config» | имени пакета нет в индексе фидов (опечатка или переименование) |
-| `scripts/verify_image.sh` | шаг «Verify image» | образ без битстрима, без kmod, с чужим деревом устройства, без узлов PL в DTB, без `/sbin/nand_install` |
+| `scripts/verify_image.sh` + `configs/image_expectations.txt` | шаг «Verify image» | образ без битстрима, без kmod, с чужим деревом устройства, без узлов PL в DTB, без `/sbin/nand_install` |
 | `scripts/qemu_smoke.sh` | шаг `03 qemu smoke` | ядро не стартует на DTB, корень не монтируется, init не доходит |
 
 Проверки запускаются и локально:
@@ -290,12 +292,14 @@ bash scripts/verify_image.sh ./openwrt/bin/targets/zynq/generic
 `boot.bin` и `uboot_env.bin` **не собираются**: пара автора поставляется готовой
 в `bootloader/author/`. Вариант `mainline` — собственная сборка U-Boot 2026.10:
 `boot.bin` и `u-boot.img` собирает `081_component_uboot.yml`, `uboot.bin` для NAND —
-копия `u-boot.img`. Конвейер `010 build` для варианта `mainline` скачивает пару
+копия `u-boot.img`. Конвейер `010 build` для варианта с `COMPONENT` в
+`variant.env` скачивает пару
 из релиза Компонента по неизменяемой версии: SHA-256 архива задан в
 `configs/uboot_component.env`, контрольная сумма и размер сверяются до распаковки,
 `component-ref.txt` вкладывается в артефакт образа; локально ту же пару скачивает
 `scripts/fetch_uboot_component.sh mainline`. Вариант выбирается переменной
-`BOOTLOADER` или `vars.DEFAULT_BOOTLOADER` (по умолчанию `mainline`). U-Boot из OpenWrt 25.12
+`BOOTLOADER`; вариант по умолчанию — `BOOTLOADER_DEFAULT` в `configs/project.env`
+(`mainline`). U-Boot из OpenWrt 25.12
 (версия 2019.07) для этой платы не собирается — поддержка в upstream написана
 под U-Boot 2026.04, а FSBL для платы строится в Vitis, а не в OpenWrt.
 
@@ -354,16 +358,16 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 
 | Что | Где | Сейчас | Когда менять |
 |---|---|---|---|
-| Версия OpenWrt | `.openwrt-version` | `v25.12.6` | при выходе релиза; watcher делает это сам |
-| Репозиторий OpenWrt | `010_build.yml` → `env.OPENWRT_REPO` | `https://github.com/openwrt/openwrt.git` | при переходе на форк или зеркало |
-| Каталог сборки | `010_build.yml` → `env.OPENWRT_DIR` | `openwrt` | почти никогда |
-| Цель / подцель | `010_build.yml` → `env.TARGET` / `env.SUBTARGET`; `scripts/check_config.sh`, `scripts/verify_image.sh`, шаг «Audit patch layer» | `zynq` / `generic` | при смене платформы |
-| Префикс артефакта | `010_build.yml` → `env.ARTIFACT_PREFIX` | `sdcard` | косметика |
+| Версия OpenWrt | `.openwrt-version` (имя — `OPENWRT_VERSION_FILE`) | значение файла | при выходе релиза; watcher делает это сам |
+| Репозиторий OpenWrt | `configs/project.env` → `OPENWRT_REPO_URL` | `https://github.com/openwrt/openwrt.git` | при переходе на форк или зеркало |
+| Каталог сборки | `configs/project.env` → `OPENWRT_DIR` | `openwrt` | почти никогда |
+| Цель / подцель | `configs/zynq_antminer_s9.config` → `CONFIG_TARGET_*`; скрипты читают их из `BUILD_CONFIG` | `zynq` / `generic` | при смене платформы |
+| Префикс артефакта | `configs/project.env` → `ARTIFACT_PREFIX` | `sdcard` | косметика |
 | Таймаут сборки | `010_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
-| Параллельность make | `010_build.yml` → `env.DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
-| Репозиторий для слежения | `272_watch_upstream.yml` → `env.OPENWRT_REPO` | `openwrt/openwrt` | при переходе на форк |
-| Файл версии | `272_watch_upstream.yml` → `env.VERSION_FILE` | `.openwrt-version` | почти никогда |
-| Фильтр стабильных тегов | `272_watch_upstream.yml` → `env.STABLE_TAG_REGEX` | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
+| Параллельность make | `configs/project.env` → `DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
+| Репозиторий для слежения | `configs/project.env` → `OPENWRT_REPO_URL`, `OPENWRT_UPSTREAM_SLUG`; читает `scripts/watch_upstream.js` | `openwrt/openwrt` | при переходе на форк |
+| Файл версии | `configs/project.env` → `OPENWRT_VERSION_FILE` | `.openwrt-version` | почти никогда |
+| Фильтр стабильных тегов | `scripts/watch_upstream.js` (`STABLE_TAG`) | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |
 
 Порядок перехода:

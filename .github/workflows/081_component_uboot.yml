@@ -149,11 +149,13 @@ jobs:
       - name: 1.8 pack and record source
         run: |
           set -euo pipefail
+          . scripts/lib/project.sh
+          project_env_load
           sha7="${GITHUB_SHA:0:7}"
           mkdir -p build
           archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
-          tar -C uboot_src/out/bootloader -czf "$archive" \
-            boot.bin u-boot.img uboot.bin sha256sums SIZE.txt uboot.commit uboot.version
+          # shellcheck disable=SC2086  # список файлов архива через пробел из project.env
+          tar -C uboot_src/out/bootloader -czf "$archive" $UBOOT_COMPONENT_ARCHIVE_FILES
           sum="$(sha256sum "$archive" | cut -d' ' -f1)"
           printf '%s  %s\n' "$sum" "$(basename "$archive")" > "$archive.sha256"
           stat -c %s "$archive" > build/SIZE.txt
