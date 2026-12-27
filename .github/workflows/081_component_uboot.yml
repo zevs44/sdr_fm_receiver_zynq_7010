@@ -84,6 +84,22 @@ jobs:
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ]; then
             echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
@@ -94,7 +110,7 @@ jobs:
             exit 1
           fi
           rm -rf .standards
-          gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+          gh_retry gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
           ./.standards/scripts/runner_diag.sh --check
 
       - name: 1.5 build the pair
@@ -157,6 +173,22 @@ jobs:
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ] || [ -z "$STANDARDS_REF" ]; then
             echo "ERROR: STANDARDS_REPO and STANDARDS_REF must be set (SS-025, WF-024)" >&2
@@ -164,13 +196,29 @@ jobs:
           fi
           if [ ! -f .standards/scripts/component_release.js ]; then
             rm -rf .standards
-            gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+            gh_retry gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
           fi
 
       - name: 1.10 publish component
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           sha7="${GITHUB_SHA:0:7}"
           tag="uboot-${COMPONENT_VARIANT}-${sha7}"
@@ -200,15 +248,15 @@ jobs:
           # RT-027: карточка из release_notes.md по templates/component_release.md.
           node .standards/scripts/component_release.js "$notes_root" --output "$notes"
           # RT-026: повторный прогон того же коммита не перезаписывает версию.
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh_retry gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "ERROR: component $tag is already published; the source commit must change" >&2
             exit 1
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+          gh_retry gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
             --title "uboot ${COMPONENT_VARIANT}, ${today}" --notes-file "$notes"
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
+          gh_retry gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             "$archive" "$archive.sha256" build/SIZE.txt build/component-ref.txt
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh_retry gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           echo "OK: published $tag"
 
       - name: 1.11 write summary

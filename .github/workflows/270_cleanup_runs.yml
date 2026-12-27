@@ -169,12 +169,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
-          gh release list --limit 500 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
+          gh_retry gh release list --limit 500 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
           if [ ! -s "$RUNNER_TEMP/tags.txt" ]; then
             : > "$RUNNER_TEMP/tags.txt"
           fi
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          gh_retry gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | .body // ""' > "$RUNNER_TEMP/bodies.txt"
           grep -oE 'Source-Run:[[:space:]]*[0-9]+' "$RUNNER_TEMP/bodies.txt" \
             | grep -oE '[0-9]+' | sort -u > "$RUNNER_TEMP/keep_ids.txt" || true
@@ -193,6 +209,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           : > "$RUNNER_TEMP/runs.tsv"
           end="$(date -u +%s)"
@@ -203,7 +235,7 @@ jobs:
             start=$((end - WINDOW_DAYS * 86400))
             from="$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)"
             to="$(date -u -d "@$end" +%Y-%m-%dT%H:%M:%SZ)"
-            gh api --paginate \
+            gh_retry gh api --paginate \
               "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100&created=${from}..${to}" \
               --jq '.workflow_runs[] | [.id, .created_at, .path, .conclusion, .head_branch, .head_sha] | @tsv' \
               >> "$RUNNER_TEMP/runs.tsv"
@@ -233,6 +265,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           success_cutoff="$(date -u -d "-${SUCCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
           failed_cutoff="$(date -u -d "-${FAILED_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
@@ -290,7 +338,7 @@ jobs:
               echo "DRY-RUN  $id  $created  [$wf] $conclusion $branch"
               continue
             fi
-            gh run delete "$id" --repo "$GITHUB_REPOSITORY"
+            gh_retry gh run delete "$id" --repo "$GITHUB_REPOSITORY"
             echo "deleted  $id  $created  [$wf] $conclusion $branch"
             deleted=$((deleted + 1))
           done < "$to_delete"
@@ -314,9 +362,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           title="Cleanup runs failed"
-          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          existing="$(gh_retry gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ -n "${GAP_REASON:-}" ]; then
             body="$(printf '%s\n\n%s' "$body" "$GAP_REASON")"
@@ -326,9 +390,9 @@ jobs:
             echo "$body" >> "$GITHUB_STEP_SUMMARY"
           }
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body" || publish
+            gh_retry gh issue comment "$existing" --body "$body" || publish
           else
-            gh issue create --title "$title" --body "$body" || publish
+            gh_retry gh issue create --title "$title" --body "$body" || publish
           fi
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
