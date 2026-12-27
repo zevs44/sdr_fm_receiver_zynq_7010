@@ -42,7 +42,6 @@ jobs:
       WATCH_SCRIPT: scripts/watch_upstream.js
       DRY_RUN: ${{ inputs.dry_run || 'false' }}
       BUILD_WORKFLOW: 010_build.yml
-      VERSION_FILE: .openwrt-version
     steps:
       - name: 1.1 checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,6 +239,8 @@ jobs:
             done
           }
           set -euo pipefail
+          . scripts/lib/project.sh
+          project_env_load
           gh_retry gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
           tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
           # Версия закрепляется только после успешной сборки (RT-018, BL-001):
@@ -249,10 +250,10 @@ jobs:
           # чекауте двухчасовой давности: иначе push отклоняется (fetch first).
           git fetch origin main
           git checkout -B main origin/main
-          printf '%s\n' "$tag" > "$VERSION_FILE"
+          printf '%s\n' "$tag" > "$OPENWRT_VERSION_FILE"
           git config user.name "zevs44"
           git config user.email "54039751+zevs44@users.noreply.github.com"
-          git add "$VERSION_FILE"
+          git add "$OPENWRT_VERSION_FILE"
           if git diff --cached --quiet; then
             echo "OpenWrt version is already $tag; nothing to pin"
           else

@@ -51,12 +51,13 @@ bash uboot_src/scripts/build_uboot.sh
 - `.config` содержит заявленные символы, `BOOTCOMMAND` попал в `u-boot.img`.
 
 QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит ядро напрямую. Приёмка —
-SD-карта и NAND на реальной плате (BL-002, 41 §7.5).
+SD-карта и NAND на реальной плате (BL-002, `docs/technical_notes/05_uboot_build.md` §7.5).
 
 ## Обновление
 
 1. Изменить `UBOOT_VERSION` и `UBOOT_COMMIT` в `config/uboot.env`.
-2. Прогнать `081 component uboot`; при успехе — приёмка на плате по `41` §7.5.
+2. Прогнать `081 component uboot`; при успехе — приёмка на плате по
+   `docs/technical_notes/05_uboot_build.md` §7.5.
 3. Закоммитить пару в `bootloader/mainline/` (после приёмки) и обновить
    `sha256sums` варианта.
 

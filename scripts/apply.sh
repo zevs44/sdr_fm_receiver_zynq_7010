@@ -5,7 +5,7 @@
 # Использование:
 #   bash scripts/apply.sh [путь-к-openwrt]
 #   BOOTLOADER=mainline bash scripts/apply.sh [путь-к-openwrt]
-#   по умолчанию — ./openwrt рядом с репозиторием и вариант author
+#   по умолчанию — <OPENWRT_DIR> из configs/project.env и вариант BOOTLOADER_DEFAULT
 #
 # Что делает:
 #   1. накладывает все патчи из target_patches/ по порядку (с проверкой, что ложатся);
@@ -21,13 +21,17 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OWRT="${1:-$HERE/openwrt}"
-CFG="$HERE/configs/zynq_antminer_s9.config"
-VERSION="$(tr -d '[:space:]' < "$HERE/.openwrt-version" 2>/dev/null || echo '')"
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/project.sh"
+project_env_load
+
+OWRT="${1:-$HERE/$OPENWRT_DIR}"
+CFG="$(project_config_path)"
+VERSION="$(tr -d '[:space:]' < "$HERE/$OPENWRT_VERSION_FILE" 2>/dev/null || echo '')"
 
 # цель и подцель берутся из конфига, чтобы не дублировать их в скрипте
-TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$CFG" | head -1)"
-SUBTARGET="$(sed -n 's/^CONFIG_TARGET_[a-z0-9_]*_\([a-z0-9_]*\)=y$/\1/p' "$CFG" | head -1)"
+TARGET="$(project_target)"
+SUBTARGET="$(project_subtarget)"
 if [ -z "$TARGET" ] || [ -z "$SUBTARGET" ]; then
   echo "ERROR: cannot determine target and subtarget from $CFG" >&2
   echo "   Expected lines CONFIG_TARGET_<target>=y and CONFIG_TARGET_<target>_<subtarget>=y." >&2
@@ -36,7 +40,7 @@ fi
 
 if [ ! -d "$OWRT" ]; then
   echo "ERROR: OpenWrt directory not found: $OWRT" >&2
-  echo "Clone it: git clone --depth 1 -b ${VERSION:-<tag>} https://github.com/openwrt/openwrt.git $OWRT" >&2
+  echo "Clone it: git clone --depth 1 -b ${VERSION:-<tag>} $OPENWRT_REPO_URL $OWRT" >&2
   exit 1
 fi
 
@@ -66,11 +70,11 @@ else
 fi
 
 echo "== 2. files for the FAT partition =="
-# Вариант загрузчика: пара автора или своя сборка (01_docs/41 §7). Манифест
-# variant.env перечисляет файлы варианта, контрольные суммы в sha256sums
-# исключают подмену. Общие данные платы (uboot_env*) остаются в
+# Вариант загрузчика: пара автора или своя сборка (docs/technical_notes/05_uboot_build.md).
+# Манифест variant.env перечисляет файлы варианта, контрольные суммы в
+# sha256sums исключают подмену. Общие данные платы (uboot_env*) остаются в
 # bootloader/author/ и подключаются полем ENV_FILES.
-BOOTLOADER="${BOOTLOADER:-author}"
+BOOTLOADER="${BOOTLOADER:-$BOOTLOADER_DEFAULT}"
 BL_DIR="$HERE/bootloader/$BOOTLOADER"
 if [ ! -f "$BL_DIR/variant.env" ]; then
   echo "ERROR: unknown bootloader variant '$BOOTLOADER' (no $BL_DIR/variant.env)" >&2
@@ -92,7 +96,7 @@ if ! (cd "$BL_DIR" && sha256sum -c --quiet sha256sums); then
   echo "ERROR: checksum mismatch in bootloader/$BOOTLOADER (sha256sums)" >&2
   exit 1
 fi
-mkdir -p "$OWRT/antminer"
+mkdir -p "$OWRT/$STAGING_DIR"
 # FILES и ENV_FILES — списки через пробел из манифеста; разбиение нужно.
 # shellcheck disable=SC2086
 for f in $FILES; do
@@ -104,8 +108,8 @@ for f in $FILES; do
     echo "ERROR: bootloader/$BOOTLOADER/$f is missing" >&2
     exit 1
   fi
-  cp "$BL_DIR/$f" "$OWRT/antminer/$f"
-  echo "   bootloader ($BOOTLOADER): $f ($(wc -c < "$OWRT/antminer/$f") bytes)"
+  cp "$BL_DIR/$f" "$OWRT/$STAGING_DIR/$f"
+  echo "   bootloader ($BOOTLOADER): $f ($(wc -c < "$OWRT/$STAGING_DIR/$f") bytes)"
 done
 # shellcheck disable=SC2086
 for f in ${ENV_FILES:-}; do
@@ -113,53 +117,42 @@ for f in ${ENV_FILES:-}; do
     echo "ERROR: shared environment file bootloader/$f is missing" >&2
     exit 1
   fi
-  cp "$HERE/bootloader/$f" "$OWRT/antminer/$(basename "$f")"
+  cp "$HERE/bootloader/$f" "$OWRT/$STAGING_DIR/$(basename "$f")"
   echo "   bootloader ($BOOTLOADER): $(basename "$f") from bootloader/$f"
 done
-if [ -f "$HERE/bitstream/system.bit.gz" ]; then
-  cp "$HERE/bitstream/system.bit.gz" "$OWRT/antminer/system.bit.gz"
-  echo "   bitstream: $(wc -c < "$OWRT/antminer/system.bit.gz") bytes"
+if [ -f "$HERE/bitstream/$BITSTREAM_FILE" ]; then
+  cp "$HERE/bitstream/$BITSTREAM_FILE" "$OWRT/$STAGING_DIR/$BITSTREAM_FILE"
+  echo "   bitstream: $(wc -c < "$OWRT/$STAGING_DIR/$BITSTREAM_FILE") bytes"
 else
   echo "   no bitstream — the image will be built without PL (fpga loadb will not work)"
 fi
-if [ ! -f "$HERE/files/uEnv.txt" ]; then
-  echo "ERROR: files/uEnv.txt is missing — the image will not boot from the card" >&2
+if [ ! -f "$HERE/$UENV_FILE" ]; then
+  echo "ERROR: $UENV_FILE is missing — the image will not boot from the card" >&2
   exit 1
 fi
-cp "$HERE/files/uEnv.txt" "$OWRT/antminer/uEnv.txt"
-echo "   uEnv.txt: copied"
+cp "$HERE/$UENV_FILE" "$OWRT/$STAGING_DIR/$(basename "$UENV_FILE")"
+echo "   $(basename "$UENV_FILE"): copied"
 
 # Файлы корневой системы: первичная настройка и пользовательские скрипты.
-# Кладём подкаталоги etc и myscripts: files/uEnv.txt нужен в FAT, а не в корне.
-if [ -d "$HERE/files/etc" ]; then
-  mkdir -p "$OWRT/files/etc"
-  cp -a "$HERE/files/etc/." "$OWRT/files/etc/"
-  find "$OWRT/files/etc/uci-defaults" -type f -exec chmod 755 {} \; 2>/dev/null || true
-  # Хендлеры кнопок и hotplug-скрипты запускаются оболочкой: бит x нужен
-  # в образе, а не только в рабочей копии. Git на Windows бит не сохраняет.
-  find "$OWRT/files/etc/rc.button" "$OWRT/files/etc/hotplug.d" -type f -exec chmod 755 {} \; 2>/dev/null || true
-  echo "   files/etc: $(( $(find "$OWRT/files/etc" -type f | wc -l) )) file(s) in the root filesystem"
-fi
-
-# Служебные файлы образа: обёртка LuCI-команд и подобное. Каталог /usr/libexec
-# в OpenWrt есть; файлы исполняемые, поэтому бит x ставится явно.
-if [ -d "$HERE/files/usr" ]; then
-  mkdir -p "$OWRT/files/usr"
-  cp -a "$HERE/files/usr/." "$OWRT/files/usr/"
-  find "$OWRT/files/usr" -type f -exec chmod 755 {} \; 2>/dev/null || true
-  echo "   files/usr: $(( $(find "$OWRT/files/usr" -type f | wc -l) )) file(s) in the root filesystem"
-fi
-
-# /myscripts: файлы кладутся в образ, а права ставит uci-defaults при первой
-# загрузке (files/etc/uci-defaults/91_board_scripts). Права в образе не
-# выставляются намеренно: разбор режимов на этапе сборки хрупок, а рантайм-права
-# проверяет сама диагностика и шаг 03 qemu smoke. Установка только добавляющая:
-# файлы пользователя в /myscripts не удаляются.
-if [ -d "$HERE/files/myscripts" ]; then
-  mkdir -p "$OWRT/files/myscripts"
-  cp -a "$HERE/files/myscripts/." "$OWRT/files/myscripts/"
-  echo "   files/myscripts: $(( $(find "$OWRT/files/myscripts" -type f | wc -l) )) script(s) in the image; modes are set by uci-defaults"
-fi
+# Набор каталогов — ROOTFS_SUBDIRS, исполняемые пути — EXECUTABLE_PATHS
+# (configs/project.env); uEnv.txt остаётся в FAT.
+# shellcheck disable=SC2086
+for sub in $ROOTFS_SUBDIRS; do
+  src="$HERE/files/$sub"
+  [ -d "$src" ] || continue
+  mkdir -p "$OWRT/files/$sub"
+  cp -a "$src/." "$OWRT/files/$sub/"
+  echo "   files/$sub: $(( $(find "$OWRT/files/$sub" -type f | wc -l) )) file(s) in the root filesystem"
+done
+# Хендлеры кнопок, hotplug-скрипты и служебные программы запускаются
+# оболочкой: бит x нужен в образе, а не только в рабочей копии. Git на Windows
+# бит не сохраняет. Файлы /myscripts получают права при первой загрузке
+# (files/etc/uci-defaults/91_board_scripts), установка только добавляющая.
+# shellcheck disable=SC2086
+for dir in $EXECUTABLE_PATHS; do
+  [ -e "$OWRT/$dir" ] || continue
+  find "$OWRT/$dir" -type f -exec chmod 755 {} \; 2>/dev/null || true
+done
 
 echo "== 3. author feeds =="
 cd "$OWRT"
@@ -194,21 +187,23 @@ echo "== 3b. /etc/init.d/mpd conflict =="
 # каталоги и mpd.conf при каждом старте, а не только в postinst. Поэтому
 # убираем установку файла из mpd-full. Если строка исчезнет в новой версии
 # фида — падаем громко, а не собираем образ с двумя владельцами одного пути.
-mpd_mk="$OWRT/feeds/packages/sound/mpd/Makefile"
+mpd_mk="$OWRT/$MPD_MAKEFILE"
+MPD_MARKER='mpd — см. scripts/apply.sh'
+MPD_INSTALL_LINE='INSTALL_BIN) ./files/mpd.init'
 if [ ! -f "$mpd_mk" ]; then
   echo "   ERROR: $mpd_mk is missing — the packages feed is not installed" >&2
   exit 1
 fi
-if grep -q 'mpd — см. scripts/apply.sh' "$mpd_mk"; then
+if grep -q "$MPD_MARKER" "$mpd_mk"; then
   echo "   ok  mpd-full is already patched"
-elif [ "$(grep -c 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk" || true)" -ne 1 ]; then
+elif [ "$(grep -cF "$MPD_INSTALL_LINE" "$mpd_mk" || true)" -ne 1 ]; then
   echo "   ERROR: exactly one mpd.init install line was not found in $mpd_mk" >&2
   echo "   The mpd package may have been updated — check manually." >&2
   exit 1
 else
   # shellcheck disable=SC2016  # sed script: \1 и \$(...) — литералы для sed, не для shell
   sed -i 's|^\([[:space:]]*\)\$(INSTALL_BIN) \./files/mpd\.init \$(1)/etc/init\.d/mpd|\1# /etc/init.d/mpd ставит luci-app-mympd — см. scripts/apply.sh|' "$mpd_mk"
-  if grep -q 'INSTALL_BIN) ./files/mpd.init' "$mpd_mk"; then
+  if grep -qF "$MPD_INSTALL_LINE" "$mpd_mk"; then
     echo "   ERROR: failed to remove the mpd.init install line" >&2
     exit 1
   fi
