@@ -177,6 +177,22 @@ jobs:
       - name: 9.1 report failure
         if: failure()
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           title="[maintenance] cleanup artifacts failed"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -184,7 +200,7 @@ jobs:
             echo "### $title" >> "$GITHUB_STEP_SUMMARY"
             echo "$body" >> "$GITHUB_STEP_SUMMARY"
           }
-          gh issue create --repo "$GITHUB_REPOSITORY" \
+          gh_retry gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "$title" \
             --body "$body" \
             --label kind:maintenance || publish
@@ -197,6 +213,22 @@ jobs:
           SCHEDULE_HOURS: "24"
           SCHEDULE_TOLERANCE_HOURS: "6"
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           # Q643: текущий плановый прогон считается запуском; пустой ответ API — SKIP.
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
@@ -206,7 +238,7 @@ jobs:
           last=""
           attempt=1
           while [ "$attempt" -le 3 ]; do
-            last="$(gh api \
+            last="$(gh_retry gh api \
               "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
               --jq '.workflow_runs[0].created_at // empty' || true)"
             if [ -n "$last" ]; then break; fi
@@ -227,16 +259,16 @@ jobs:
           fi
           message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
           title="Cleanup artifacts schedule gap"
-          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          existing="$(gh_retry gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Workflow: $SCHEDULE_WORKFLOW; $message; run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           publish() {
             echo "### $title" >> "$GITHUB_STEP_SUMMARY"
             echo "$body" >> "$GITHUB_STEP_SUMMARY"
           }
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body" || publish
+            gh_retry gh issue comment "$existing" --body "$body" || publish
           else
-            gh issue create --title "$title" --body "$body" --label maintenance || publish
+            gh_retry gh issue create --title "$title" --body "$body" --label maintenance || publish
           fi
 
   # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.

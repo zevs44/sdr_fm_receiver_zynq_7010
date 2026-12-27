@@ -6,7 +6,8 @@ run-name: 162 structure check · ${{ github.event_name }}
 # конвейер остаётся один (WF-004). Роль 12 — structure_check (RT-017).
 # Контексты обязательных проверок: «01 checks» и «99 summary».
 # Секрет STANDARDS_TOKEN нужен для клона приватного Канона; для pull request
-# из форка он недоступен, и шаг печатает SKIP, а не выдаёт успех (CP-021).
+# из форка GitHub его не передаёт, и задание завершается ошибкой с понятным
+# сообщением, а не успехом (CP-021, SC-008, docs/18 §6.1).
 # Анализаторы actionlint 1.7.12 и shellcheck
 # 0.10.0 ставятся из клона Канона (.standards),
 # копия scripts/fetch_linters.sh в продукт не кладётся (WC-011, Q647).
@@ -50,8 +51,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${STANDARDS_TOKEN}" ]; then
-            echo "SKIP: STANDARDS_TOKEN не задан; клон Канона и проверка не выполнялись (CP-021)" > "${RUNNER_TEMP}/structure-check.txt"
-            exit 0
+            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ "${{ github.event.pull_request.head.repo.fork }}" = "true" ]; then
+              echo "ERROR: секреты репозитория не передаются в pull request из форка; STANDARDS_TOKEN пуст, проверка до слияния не выполнялась и успешный статус не выдаётся (CP-021, SC-008)" > "$RUNNER_TEMP/structure-check.txt"
+            else
+              echo "ERROR: STANDARDS_TOKEN не задан; клон Канона и проверка не выполнялись, успешный статус не выдаётся (CP-021)" > "$RUNNER_TEMP/structure-check.txt"
+            fi
+            cat "$RUNNER_TEMP/structure-check.txt" >&2
+            exit 1
           fi
           if [ -z "$STANDARDS_REF" ]; then
             echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
@@ -69,8 +75,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f .standards/scripts/fetch_linters.sh ]; then
-            echo "SKIP: клон Канона .standards отсутствует; анализаторы не устанавливались (CP-021)" >> "${RUNNER_TEMP}/structure-check.txt"
-            exit 0
+            echo "ERROR: клон Канона .standards отсутствует; анализаторы не устанавливались, успешный статус не выдаётся (CP-021)" >> "$RUNNER_TEMP/structure-check.txt"
+            exit 1
           fi
           sh .standards/scripts/fetch_linters.sh
           node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync(".standards/templates/linters.json","utf8"));const want={actionlint:process.env.ACTIONLINT_VERSION,shellcheck:process.env.SHELLCHECK_VERSION};for(const [name,version] of Object.entries(want)){if(!version||!d[name]||d[name].version!==version){console.error("ERROR: "+name+" version "+(d[name]&&d[name].version)+" differs from workflows.json "+version+" (WC-009)");process.exit(1);}}'
@@ -79,14 +85,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f .standards/scripts/check_all.js ]; then
-            if [ -f "${RUNNER_TEMP}/structure-check.txt" ] && grep -q "^SKIP:" "${RUNNER_TEMP}/structure-check.txt"; then
-              exit 0
-            fi
-            echo "SKIP: клон Канона .standards отсутствует; проверка Канона не выполнялась (CP-021)" > "${RUNNER_TEMP}/structure-check.txt"
-            exit 0
+            echo "ERROR: клон Канона .standards отсутствует; проверка Канона не выполнялась, успешный статус не выдаётся (CP-021)" > "$RUNNER_TEMP/structure-check.txt"
+            cat "$RUNNER_TEMP/structure-check.txt" >&2
+            exit 1
           fi
           code=0
-          node .standards/scripts/check_all.js . 2>&1 | tee "${RUNNER_TEMP}/structure-check.txt" || code=$?
+          node .standards/scripts/check_all.js . 2>&1 | tee "$RUNNER_TEMP/structure-check.txt" || code=$?
           if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
 
       - name: 1.6 upload report

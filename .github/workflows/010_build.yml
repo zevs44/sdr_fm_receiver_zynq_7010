@@ -68,7 +68,6 @@ on:
       - "bitstream/system.bit.gz"
       - "scripts/**"
       - ".openwrt-version"
-      - "CHANGELOG.md"
       - "release_notes.json"
       - ".github/workflows/010_build.yml"
     tags: ["v*"]
@@ -177,6 +176,22 @@ jobs:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ]; then
             echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
@@ -186,7 +201,7 @@ jobs:
             echo "ERROR: STANDARDS_REF is not set; set the repository variable (WF-024)" >&2
             exit 1
           fi
-          if ! gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"; then
+          if ! gh_retry gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"; then
             {
               echo "### Canon clone failed"
               echo
@@ -246,6 +261,22 @@ jobs:
           GH_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ]; then
             echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
@@ -256,7 +287,7 @@ jobs:
             exit 1
           fi
           rm -rf .standards
-          gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
+          gh_retry gh repo clone "$STANDARDS_REPO" .standards -- --depth 1 --branch "$STANDARDS_REF"
           ./.standards/scripts/runner_diag.sh --check
 
       - name: 2.3 Resolve OpenWrt tag
@@ -750,8 +781,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           mkdir -p artifacts
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          gh_retry gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --pattern 'sdcard-*' --dir artifacts
           find artifacts -type f -name '*.img.gz' -exec ls -l {} \;
 
@@ -851,16 +898,32 @@ jobs:
           CURRENT_RUN: ${{ github.run_id }}
           VARIANT: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           run_id="$RUN_INPUT"
           if [ -z "$run_id" ]; then
-            candidates="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$BUILD_WORKFLOW" \
+            candidates="$(gh_retry gh run list --repo "$GITHUB_REPOSITORY" --workflow "$BUILD_WORKFLOW" \
               --commit "$TAG_SHA" --limit 20 --json databaseId,conclusion \
               -q '.[] | select(.conclusion=="success") | .databaseId' 2>/dev/null || true)"
             for id in $candidates; do
               if [ "$id" = "$CURRENT_RUN" ]; then
                 continue
               fi
-              names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" \
+              names="$(gh_retry gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" \
                 -q '.artifacts[].name' 2>/dev/null || true)"
               if printf '%s\n' "$names" | grep -q "^sdcard-$VARIANT-"; then
                 run_id="$id"
@@ -873,8 +936,8 @@ jobs:
             echo "Build the image first, or pass release_run_id." >&2
             exit 1
           fi
-          conclusion="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json conclusion -q .conclusion)"
-          head="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json headSha -q .headSha)"
+          conclusion="$(gh_retry gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json conclusion -q .conclusion)"
+          head="$(gh_retry gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json headSha -q .headSha)"
           if [ "$conclusion" != "success" ]; then
             echo "ERROR: run $run_id is not successful ($conclusion)" >&2
             exit 1
@@ -893,8 +956,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           mkdir -p artifacts
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          gh_retry gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --pattern "$ARTIFACT_PATTERN" --dir artifacts
           img="$(find artifacts -type f -name '*.img.gz' | head -1)"
           if [ -z "$img" ]; then
@@ -941,10 +1020,10 @@ jobs:
             exit 1
           fi
           short="${TAG_SHA:0:7}"
-          # Остаточный маркер старого формата удаляется; таблица ассетов
+          # RN-020: маркер старого формата не требуется; таблица ассетов
           # и сведения о сборке не подставляются (RN-001, RN-004).
           {
-            sed -e '/^[[:space:]]*<!-- release-artifacts -->[[:space:]]*$/d' notes-body.md
+            cat notes-body.md
             echo
             # RT-012: прогон-источник фиксируется в теле релиза до публикации;
             # по этой строке чистка сохраняет его артефакт (RT-004, RT-009).
@@ -959,7 +1038,23 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           OVERWRITE: ${{ inputs.overwrite }}
         run: |
-          exists="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
+          exists="$(gh_retry gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)"
           pre=""
           case "$TAG" in
             *-*) pre="--prerelease" ;;
@@ -970,12 +1065,12 @@ jobs:
               echo "To replace the file and the description, run with overwrite=true." >&2
               exit 1
             fi
-            gh release upload "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
+            gh_retry gh release upload "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
               --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+            gh_retry gh release edit "$TAG" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           else
             # shellcheck disable=SC2086
-            gh release create "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
+            gh_retry gh release create "$TAG" "$IMG" artifacts/SHA256SUMS artifacts/SIZE.txt \
               --title "$TAG" $pre --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           fi
 

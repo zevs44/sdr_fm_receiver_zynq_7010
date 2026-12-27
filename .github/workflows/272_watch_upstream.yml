@@ -89,10 +89,10 @@ jobs:
               cat watch_report.md
             fi
           } > "$summary"
-          if [ "$code" -eq 0 ]; then
-            echo "upstream versions are current" >> "$summary"
-            # RT-035: версия закреплена — открытый Issue об обновлении закрывается
-            # с комментарием и причиной completed (Q567).
+          if [ "$code" -eq 0 ] || [ "$code" -eq 10 ]; then
+            # RT-035 (Q567, Q677): версия закреплена — открытый Issue об обновлении
+            # закрывается с комментарием и причиной completed при любом итоге сверки,
+            # в том числе при коде 10 (обновление по другому объекту).
             if [ -f watch_versions.txt ]; then
               while IFS='|' read -r kind name current latest source; do
                 [ -n "$kind" ] || continue
@@ -108,6 +108,9 @@ jobs:
                 fi
               done < watch_versions.txt
             fi
+          fi
+          if [ "$code" -eq 0 ]; then
+            echo "upstream versions are current" >> "$summary"
             cat "$summary" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -176,6 +179,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
           tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
           if [ -z "$tag" ]; then
@@ -183,10 +202,10 @@ jobs:
             exit 1
           fi
           echo "dispatching $BUILD_WORKFLOW for OpenWrt $tag"
-          gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="$tag"
+          gh_retry gh workflow run "$BUILD_WORKFLOW" -f openwrt_tag="$tag"
           run_id=""
           for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            run_id="$(gh run list --workflow "$BUILD_WORKFLOW" --event workflow_dispatch \
+            run_id="$(gh_retry gh run list --workflow "$BUILD_WORKFLOW" --event workflow_dispatch \
               --branch main --limit 1 --json databaseId -q '.[0].databaseId // empty')"
             [ -n "$run_id" ] && break
             sleep 5
@@ -204,8 +223,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.build.outputs.run_id }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           set -euo pipefail
-          gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
+          gh_retry gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
           tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
           # Версия закрепляется только после успешной сборки (RT-018, BL-001):
           # иначе сломанная версия остаётся в main и ломает следующие сборки.
