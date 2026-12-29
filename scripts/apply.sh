@@ -96,7 +96,7 @@ if ! (cd "$BL_DIR" && sha256sum -c --quiet sha256sums); then
   echo "ERROR: checksum mismatch in bootloader/$BOOTLOADER (sha256sums)" >&2
   exit 1
 fi
-mkdir -p "$OWRT/$STAGING_DIR"
+mkdir -p "$OWRT/$FAT_STAGING_DIR"
 # FILES и ENV_FILES — списки через пробел из манифеста; разбиение нужно.
 # shellcheck disable=SC2086
 for f in $FILES; do
@@ -108,8 +108,8 @@ for f in $FILES; do
     echo "ERROR: bootloader/$BOOTLOADER/$f is missing" >&2
     exit 1
   fi
-  cp "$BL_DIR/$f" "$OWRT/$STAGING_DIR/$f"
-  echo "   bootloader ($BOOTLOADER): $f ($(wc -c < "$OWRT/$STAGING_DIR/$f") bytes)"
+  cp "$BL_DIR/$f" "$OWRT/$FAT_STAGING_DIR/$f"
+  echo "   bootloader ($BOOTLOADER): $f ($(wc -c < "$OWRT/$FAT_STAGING_DIR/$f") bytes)"
 done
 # shellcheck disable=SC2086
 for f in ${ENV_FILES:-}; do
@@ -117,12 +117,12 @@ for f in ${ENV_FILES:-}; do
     echo "ERROR: shared environment file bootloader/$f is missing" >&2
     exit 1
   fi
-  cp "$HERE/bootloader/$f" "$OWRT/$STAGING_DIR/$(basename "$f")"
+  cp "$HERE/bootloader/$f" "$OWRT/$FAT_STAGING_DIR/$(basename "$f")"
   echo "   bootloader ($BOOTLOADER): $(basename "$f") from bootloader/$f"
 done
 if [ -f "$HERE/bitstream/$BITSTREAM_FILE" ]; then
-  cp "$HERE/bitstream/$BITSTREAM_FILE" "$OWRT/$STAGING_DIR/$BITSTREAM_FILE"
-  echo "   bitstream: $(wc -c < "$OWRT/$STAGING_DIR/$BITSTREAM_FILE") bytes"
+  cp "$HERE/bitstream/$BITSTREAM_FILE" "$OWRT/$FAT_STAGING_DIR/$BITSTREAM_FILE"
+  echo "   bitstream: $(wc -c < "$OWRT/$FAT_STAGING_DIR/$BITSTREAM_FILE") bytes"
 else
   echo "   no bitstream — the image will be built without PL (fpga loadb will not work)"
 fi
@@ -130,7 +130,7 @@ if [ ! -f "$HERE/$UENV_FILE" ]; then
   echo "ERROR: $UENV_FILE is missing — the image will not boot from the card" >&2
   exit 1
 fi
-cp "$HERE/$UENV_FILE" "$OWRT/$STAGING_DIR/$(basename "$UENV_FILE")"
+cp "$HERE/$UENV_FILE" "$OWRT/$FAT_STAGING_DIR/$(basename "$UENV_FILE")"
 echo "   $(basename "$UENV_FILE"): copied"
 
 # Файлы корневой системы: первичная настройка и пользовательские скрипты.
