@@ -45,7 +45,7 @@ case "$mode" in
       echo "TARGET=$(project_target)"
       echo "SUBTARGET=$(project_subtarget)"
       echo "BOOTLOADER_DEFAULT=$BOOTLOADER_DEFAULT"
-      echo "STAGING_DIR=$STAGING_DIR"
+      echo "FAT_STAGING_DIR=$FAT_STAGING_DIR"
       echo "FAT_LABEL=$FAT_LABEL"
       echo "ARTIFACT_PREFIX=$ARTIFACT_PREFIX"
       echo "FIT_FILE=$FIT_FILE"
