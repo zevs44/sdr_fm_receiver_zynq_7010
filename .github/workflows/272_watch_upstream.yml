@@ -248,7 +248,7 @@ jobs:
           # За время сборки main мог уйти вперёд (пуш из другой сессии), поэтому
           # коммит закрепления строится на актуальном origin/main, а не на
           # чекауте двухчасовой давности: иначе push отклоняется (fetch first).
-          git fetch origin main
+          gh_retry git fetch origin main
           git checkout -B main origin/main
           printf '%s\n' "$tag" > "$OPENWRT_VERSION_FILE"
           git config user.name "zevs44"
@@ -258,7 +258,7 @@ jobs:
             echo "OpenWrt version is already $tag; nothing to pin"
           else
             git commit -m "chore: update OpenWrt to $tag"
-            git push origin main
+            gh_retry git push origin main
             echo "pinned OpenWrt $tag after successful build $RUN_ID"
           fi
 
