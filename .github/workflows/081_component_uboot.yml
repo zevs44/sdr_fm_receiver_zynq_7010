@@ -35,6 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # fallback: configs/uboot_component.env (BL-041)
   COMPONENT: uboot
   COMPONENT_VARIANT: ${{ inputs.variant }}
   # RT-010, T14: артефакт Компонента до публикации живёт 5 дней.

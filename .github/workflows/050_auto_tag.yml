@@ -152,7 +152,7 @@ jobs:
             echo "ERROR: CHANGELOG.md has no '## vX.Y.Z' section" >&2
             exit 1
           fi
-          git fetch --tags --force
+          gh_retry git fetch --tags --force
           mark_skip() {
             echo "skip: tag $version already has a published release; nothing to publish"
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -227,6 +227,22 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
         run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           # Подписанный аннотированный тег (CS-003): ключ из секрета, отправка
           # токеном чекаута. Событие от токена второй прогон не запускает;
@@ -235,7 +251,7 @@ jobs:
             echo "ERROR: cannot sign tag $VERSION; check TAG_SIGNING_KEY." >&2
             exit 1
           fi
-          if ! git push origin "refs/tags/$VERSION"; then
+          if ! gh_retry git push origin "refs/tags/$VERSION"; then
             # RL-008: отказ защиты тегов называет ручной путь.
             echo "ERROR: cannot push tag $VERSION; tag protection may reject the token." >&2
             echo "Manual path: the owner creates the tag, then the tag event publishes the image." >&2
