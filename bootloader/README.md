@@ -136,8 +136,9 @@ FAT-раздел образа `openwrt-zynq-s9-antminer_s9-ext4-sdcard.img.xz`.
 
 1. Прогнать `081 component uboot` при необходимости; пару забрать из артефактов.
 2. Проверить на плате по `docs/technical_notes/05_uboot_build.md` §7.5.
-3. После приёмки положить файлы в `mainline/`, пересчитать `sha256sums`
-   (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.
+3. После приёмки вписать SHA-256 архива и размер релиза Компонента в
+   `configs/uboot_component.env` (`VERSION`, `SIZE`), положить файлы в `mainline/`,
+   пересчитать `sha256sums` (`bash scripts/update_expected_artifacts.sh`), обновить таблицу выше.
 4. Вариант по умолчанию задаёт `BOOTLOADER_DEFAULT` в `configs/project.env`; при смене
    обновить и переменную репозитория `DEFAULT_BOOTLOADER` (050, имя прогона).
 

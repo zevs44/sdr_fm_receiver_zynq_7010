@@ -150,13 +150,20 @@ Workflow `.github/workflows/010_build.yml` запускается:
 полный прогон (~1,5 ч) на каждый следующий дефект.
 
 `.github/workflows/272_watch_upstream.yml` раз в сутки (06:00 UTC) проверяет новые стабильные релизы
-OpenWrt: если тег новее, чем в `.openwrt-version`, **сначала проверяет, что патч-слой на него
-ложится** (клон тега + `git apply --check` каждого патча), и только потом обновляет файл и
-запускает сборку. Если патч не ложится — версия не закрепляется, workflow завершается ошибкой с сообщением:
-`.openwrt-version` не укажет на сломанную версию.
+OpenWrt (`scripts/watch_upstream.js`, файлы `watch_*.txt` — имена из `configs/project.env`):
+если тег новее, чем в `.openwrt-version`, открывает Issue `[update] [upstream]: openwrt <версия>`
+и проверяет, что весь стек патчей ложится на новый тег (клон тега + `git apply --check`
+каждого патча по порядку). Если стек ложится, репозиторий публичный и Issue открыт
+этим прогоном, шаг 2.2 запускает `010 build` с тегом (`openwrt_tag`), шаг 2.3 после
+успешной сборки закрепляет `.openwrt-version` коммитом и закрывает Issue с итогом;
+на падении шаг 2.4 оставляет Issue открытым с комментарием, версия не меняется.
+Если стек не ложится, сборка не запускается, Issue остаётся открытым для ручной
+правки патчей. Повторная сверка второй сборки не запускает (одна попытка на
+обновление).
 
-`.github/workflows/270_cleanup_runs.yml` раз в сутки запускает чистку истории Actions:
-успешные и упавшие прогоны хранятся 14 дней, отменённые и пропущенные — 5
+`.github/workflows/270_cleanup_runs.yml` (копия шаблона Канона, собирается
+`workflow_render.js`) раз в сутки запускает чистку истории Actions через `cleanup.js`
+Канона: успешные и упавшие прогоны хранятся 14 дней, отменённые и пропущенные — 5
 (RT-004, T04–T06). Сохраняются всегда прогоны по тегам, текущий прогон,
 по одному последнему прогону каждого итога на workflow и прогоны, названные строкой
 `Source-Run: <номер>` в теле релиза. Параметры (`workflow`,
@@ -164,6 +171,11 @@ OpenWrt: если тег новее, чем в `.openwrt-version`, **снача�
 `workflow: all` чистит все workflow репозитория. GitHub считает workflow по пути
 файла, поэтому прогоны прежних имён под фильтр по текущему файлу не попадают;
 разово их можно удалить с `workflow: all`.
+
+`.github/workflows/273_cleanup_artifacts.yml` (копия шаблона Канона) раз в сутки
+чистит артефакты прогонов и версии Компонентов через `cleanup.js`: ассеты релизов
+и защищённые прогоны сохраняются, окно повторной проверки — 14 дней
+(`window_days`), число последних версий Компонента на вид — 2 (`keep_versions`).
 
 `.github/workflows/010_build.yml` — единый конвейер из четырёх пронумерованных шагов:
 `01 lint` → `02 build` → `03 qemu smoke` → `04 release`. Каждый шаг назван номером,
@@ -365,8 +377,10 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Префикс артефакта | `configs/project.env` → `ARTIFACT_PREFIX` | `sdcard` | косметика |
 | Таймаут сборки | `010_build.yml` → `timeout-minutes` | `330` | если сборка стала дольше |
 | Параллельность make | `configs/project.env` → `DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
-| Репозиторий для слежения | `configs/project.env` → `OPENWRT_REPO_URL`, `OPENWRT_UPSTREAM_SLUG`; читает `scripts/watch_upstream.js` | `openwrt/openwrt` | при переходе на форк |
+| Репозиторий для слежения | `configs/project.env` → `OPENWRT_REPO_URL`, `OPENWRT_UPSTREAM_SLUG`, `OPENWRT_UPSTREAM_NAME`; читает `scripts/watch_upstream.js` | `openwrt/openwrt` | при переходе на форк |
 | Файл версии | `configs/project.env` → `OPENWRT_VERSION_FILE` | `.openwrt-version` | почти никогда |
+| Библиотека повтора сети | `configs/project.env` → `RETRY_LIB`; подключается в шагах как `. "$RETRY_LIB"` | `scripts/lib/retry.sh` | при смене библиотеки |
+| Файлы сверки версий | `configs/project.env` → `WATCH_VERSIONS_FILE`, `WATCH_UPDATES_FILE`, `WATCH_PATCHES_FILE` | `watch_versions.txt`, `watch_updates.txt`, `watch_patches.txt` | почти никогда |
 | Фильтр стабильных тегов | `scripts/watch_upstream.js` (`STABLE_TAG`) | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |
 
