@@ -56,10 +56,12 @@ SD-карта и NAND на реальной плате (BL-002, `docs/technical_
 ## Обновление
 
 1. Изменить `UBOOT_VERSION` и `UBOOT_COMMIT` в `config/uboot.env`.
-2. Прогнать `081 component uboot`; при успехе — приёмка на плате по
-   `docs/technical_notes/05_uboot_build.md` §7.5.
-3. Закоммитить пару в `bootloader/mainline/` (после приёмки) и обновить
-   `sha256sums` варианта.
+2. Прогнать `081 component uboot`: конвейер публикует Компонент — релиз
+   `uboot-mainline-<коммит>` с архивом и `component-ref.txt`.
+3. Приёмка на плате по `docs/technical_notes/05_uboot_build.md` §7.5.
+4. После приёмки вписать SHA-256 архива и размер релиза в
+   `configs/uboot_component.env` (`VERSION`, `SIZE`) и закоммитить пару в
+   `bootloader/mainline/`; пересчитать `sha256sums` варианта.
 
 ## Граница проверки
 

@@ -142,9 +142,9 @@ workflow, переменная репозитория `DEFAULT_BOOTLOADER` ил�
    `fit.itb` из `kernel`, `bootm`); окружение `ENV_IS_NOWHERE`;
 6. статические контракты: размеры SPL и `u-boot.img` под разделы, `bootcmd`
    в `strings u-boot.img`, `.config`, DT `bitmain-antminer-s9`, `sha256sums`;
-7. артефакт `uboot-mainline-<версия>-<коммит>`, при входе `release=true` —
-   релиз `uboot-mainline-<коммит>` с архивом пары, `sha256sums`, `uboot.version`,
-   `uboot.commit`, `SIZE.txt` и `component-ref.txt`.
+7. артефакты `uboot-<вариант>-<версия>-<коммит>-sd` и `-nand` (5 дней, RT-010);
+   публикация Компонента (шаг 1.10) создаёт релиз `uboot-mainline-<коммит>` с архивом
+   пары, `sha256sums`, `uboot.version`, `uboot.commit`, `SIZE.txt` и `component-ref.txt`.
 
 QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит ядро напрямую. Приёмка —
 только на плате.
@@ -157,8 +157,10 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 артефакт своего варианта; `050 auto tag` срабатывает только для варианта по
 умолчанию, иначе ручная проверка `mainline` опубликует релиз.
 
-Пара коммитится в `bootloader/mainline/` после приёмки на плате; релиз `uboot-mainline-<коммит>` —
-постоянная копия и источник происхождения.
+После приёмки на плате пара коммитится в `bootloader/mainline/` (снимок для локальной
+сборки), а в `configs/uboot_component.env` вносятся `VERSION` (SHA-256 архива Компонента)
+и `SIZE` — по ним `010 build` скачивает пару из релиза `uboot-mainline-<коммит>`.
+Релиз Компонента — постоянная копия и источник происхождения (RT-019, RT-020).
 
 Вариант виден явно: имя задания `02 build · <вариант>`, блок «Bootloader» в Summary
 с источником и SHA-256, имя файла `…-sdcard-<вариант>-<commit>.img.gz`, подраздел
@@ -185,15 +187,20 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 3. NAND: после `firstboot -y && reboot` на SD-карте — `nand_install --full --yes`
    с карты mainline, загрузка без карты; при отказе — восстановление образом
    с `bootloader=author`.
-4. После успешной приёмки SD и NAND — вход `release=true` в компонент (релиз
-   `uboot-mainline-<коммит>`) и смена `DEFAULT_BOOTLOADER` на `mainline`; авторская пара
+4. После успешной приёмки SD и NAND — вписать SHA-256 архива и размер из релиза
+   `uboot-mainline-<коммит>` в `configs/uboot_component.env` (`VERSION`, `SIZE`) и
+   закоммитить пару в `bootloader/mainline/`; вариант по умолчанию — `BOOTLOADER_DEFAULT`
+   в `configs/project.env` и переменная репозитория `DEFAULT_BOOTLOADER`; авторская пара
    остаётся доступной для сборки и восстановления.
 5. В заметках к релизу — раздел «Загрузчик»: источник пары, версия и коммит.
 
 ### 7.6. Что нужно обновить
 
-`bootloader/README.md`, `build.md`, `fork_changes.md`, `scripts/expected_artifacts.sha256`
-и `update_expected_artifacts.sh` (по вариантам), слежение за версиями U-Boot.
+`bootloader/README.md`, `build.md`, `fork_changes.md`, `configs/uboot_component.env`,
+`scripts/expected_artifacts.sha256` и `update_expected_artifacts.sh` (по вариантам).
+Слежение за версиями U-Boot ведётся вручную (сверка `watch_upstream.js` отслеживает
+только теги OpenWrt); новая версия U-Boot — отдельный коммит `uboot_src/config/uboot.env`
+и повторный прогон `081 component uboot`.
 Лицензия atlantian GPL-2.0: текст, атрибуция и источник — в `uboot_src/README.md`.
 
 ### 7.7. Уточнения 04.12.2026
@@ -204,9 +211,9 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
   `uboot-mainline-<версия>-<коммит>-sd` и `-nand`.
 - `uboot_env*.bin` остаются в `bootloader/author/`; манифест `mainline` ссылается
   на них (данные платы, не версия U-Boot).
-- Новая стабильная версия U-Boot: слежение уведомляет, `uboot_src/config/uboot.env`
-  меняется отдельным коммитом, прогон компонента и приёмка повторяются; значение
-  по умолчанию автоматически не меняется.
+- Новая стабильная версия U-Boot: `uboot_src/config/uboot.env` меняется отдельным
+  коммитом, прогон компонента и приёмка повторяются; значение по умолчанию и
+  `configs/uboot_component.env` автоматически не меняются.
 
 ## 8. Источники
 
