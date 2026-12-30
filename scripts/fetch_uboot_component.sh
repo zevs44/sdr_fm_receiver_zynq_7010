@@ -27,8 +27,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 . "$HERE/scripts/lib/project.sh"
 project_env_load
+# shellcheck source=/dev/null
+. "$HERE/scripts/lib/retry.sh"
 
-CONFIG="${COMPONENT_CONFIG:-configs/uboot_component.env}"
+CONFIG="${COMPONENT_CONFIG:?COMPONENT_CONFIG is not set}"
 case "$CONFIG" in
   /*) ;;
   *) CONFIG="$HERE/$CONFIG" ;;
@@ -36,7 +38,7 @@ esac
 VARIANT="${1:-${BOOTLOADER:-$BOOTLOADER_DEFAULT}}"
 REPO="${GITHUB_REPOSITORY:-}"
 
-BL_DIR="$HERE/bootloader/$VARIANT"
+BL_DIR="$HERE/$BOOTLOADER_DIR/$VARIANT"
 if [ ! -f "$BL_DIR/variant.env" ]; then
   echo "ERROR: unknown bootloader variant '$VARIANT' (no $BL_DIR/variant.env)" >&2
   exit 1
@@ -46,13 +48,13 @@ VARIANT_COMPONENT="$COMPONENT"
 
 if [ -z "$COMPONENT" ]; then
   if ! (cd "$BL_DIR" && sha256sum -c --quiet sha256sums); then
-    echo "ERROR: checksum mismatch in bootloader/$VARIANT (sha256sums)" >&2
+    echo "ERROR: checksum mismatch in $BOOTLOADER_DIR/$VARIANT (sha256sums)" >&2
     exit 1
   fi
   # shellcheck disable=SC2046  # список файлов через пробел из variant.env
   for f in $(bootloader_value "$BL_DIR" FILES); do
     if [ ! -f "$BL_DIR/$f" ]; then
-      echo "ERROR: bootloader/$VARIANT/$f is missing" >&2
+      echo "ERROR: $BOOTLOADER_DIR/$VARIANT/$f is missing" >&2
       exit 1
     fi
   done
@@ -99,10 +101,10 @@ trap 'rm -rf "$WORK"' EXIT
 # Тег релиза и номер прогона версией не считаются (RT-020).
 found_tag=""
 asset=""
-tags="$(gh release list --repo "$REPO" --limit 100 --json tagName -q '.[].tagName')"
+tags="$(gh_retry gh release list --repo "$REPO" --limit 100 --json tagName -q '.[].tagName')"
 while IFS= read -r tag; do
   [ -n "$tag" ] || continue
-  asset_name="$(gh api "repos/$REPO/releases/tags/$tag" \
+  asset_name="$(gh_retry gh api "repos/$REPO/releases/tags/$tag" \
     --jq '.assets[] | select(.digest == "sha256:'"$VERSION"'") | select(.name | test("^'"$COMPONENT-$VARIANT"'-.*\\.tar\\.gz$")) | .name' 2>/dev/null | head -1 || true)"
   asset_name="$(printf '%s\n' "$asset_name" | head -1)"
   if [ -n "$asset_name" ]; then
@@ -117,11 +119,11 @@ if [ -z "$found_tag" ] || [ -z "$asset" ]; then
   exit 1
 fi
 
-gh release download "$found_tag" --repo "$REPO" --pattern "$asset" --dir "$WORK"
-gh release download "$found_tag" --repo "$REPO" --pattern "$asset.sha256" --dir "$WORK"
-gh release download "$found_tag" --repo "$REPO" --pattern "component-ref.txt" --dir "$WORK"
+gh_retry gh release download "$found_tag" --repo "$REPO" --pattern "$asset" --dir "$WORK"
+gh_retry gh release download "$found_tag" --repo "$REPO" --pattern "$asset.sha256" --dir "$WORK"
+gh_retry gh release download "$found_tag" --repo "$REPO" --pattern "$COMPONENT_REF_FILE" --dir "$WORK"
 
-if [ ! -f "$WORK/$asset" ] || [ ! -f "$WORK/$asset.sha256" ] || [ ! -f "$WORK/component-ref.txt" ]; then
+if [ ! -f "$WORK/$asset" ] || [ ! -f "$WORK/$asset.sha256" ] || [ ! -f "$WORK/$COMPONENT_REF_FILE" ]; then
   echo "ERROR: component $COMPONENT version $VERSION is incomplete: release $found_tag has no expected assets" >&2
   exit 1
 fi
@@ -144,17 +146,17 @@ if ! (cd "$WORK" && sha256sum -c "$asset.sha256" >/dev/null); then
 fi
 
 for key in component source version commit variant identity; do
-  if ! grep -q "^${key}: " "$WORK/component-ref.txt"; then
-    echo "ERROR: component $COMPONENT version $VERSION: component-ref.txt has no '$key' field" >&2
+  if ! grep -q "^${key}: " "$WORK/$COMPONENT_REF_FILE"; then
+    echo "ERROR: component $COMPONENT version $VERSION: $COMPONENT_REF_FILE has no '$key' field" >&2
     exit 1
   fi
 done
-ref_version="$(sed -n 's/^version: //p' "$WORK/component-ref.txt")"
+ref_version="$(sed -n 's/^version: //p' "$WORK/$COMPONENT_REF_FILE")"
 ref_version="${ref_version#sha256:}"
-ref_component="$(sed -n 's/^component: //p' "$WORK/component-ref.txt")"
-ref_variant="$(sed -n 's/^variant: //p' "$WORK/component-ref.txt")"
+ref_component="$(sed -n 's/^component: //p' "$WORK/$COMPONENT_REF_FILE")"
+ref_variant="$(sed -n 's/^variant: //p' "$WORK/$COMPONENT_REF_FILE")"
 if [ "$ref_component" != "$COMPONENT" ] || [ "$ref_version" != "$VERSION" ] || [ "$ref_variant" != "$VARIANT" ]; then
-  echo "ERROR: component $COMPONENT version $VERSION: component-ref.txt names $ref_component/$ref_variant/$ref_version" >&2
+  echo "ERROR: component $COMPONENT version $VERSION: $COMPONENT_REF_FILE names $ref_component/$ref_variant/$ref_version" >&2
   exit 1
 fi
 
@@ -172,6 +174,6 @@ for f in $UBOOT_COMPONENT_REQUIRED_FILES; do
   fi
   cp "$WORK/out/$f" "$BL_DIR/$f"
 done
-cp "$WORK/component-ref.txt" "$HERE/component-ref.txt"
+cp "$WORK/$COMPONENT_REF_FILE" "$HERE/$COMPONENT_REF_FILE"
 
-echo "OK: component $COMPONENT $VARIANT version $VERSION from release $found_tag (asset $asset) extracted to bootloader/$VARIANT"
+echo "OK: component $COMPONENT $VARIANT version $VERSION from release $found_tag (asset $asset) extracted to $BOOTLOADER_DIR/$VARIANT"

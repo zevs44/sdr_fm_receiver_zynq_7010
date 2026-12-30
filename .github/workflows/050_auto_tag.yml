@@ -34,6 +34,12 @@ env:
   AUTO_TAG_LOG: ${{ github.workspace }}/auto-tag.log
   # Вариант по умолчанию: репозиторная переменная, как в 010_build (WF-007).
   DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'mainline' }}
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  BUILD_WORKFLOW: 010_build.yml
+  # fallback: configs/project.env (BL-041)
+  ARTIFACT_PREFIX: sdcard
+  # fallback: configs/project.env (BL-041)
+  RETRY_LIB: scripts/lib/retry.sh
 
 jobs:
   tag:
@@ -73,7 +79,7 @@ jobs:
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           if [ "$EVENT" = "workflow_run" ]; then
             # Публикуется только сборка, запущенная пушем в main.
-            if [ "$WR_EVENT" != "push" ] || [ "$WR_CONCLUSION" != "success" ] || [ "$WR_BRANCH" != "main" ]; then
+            if [ "$WR_EVENT" != "push" ] || [ "$WR_CONCLUSION" != "success" ] || [ "$WR_BRANCH" != "$DEFAULT_BRANCH" ]; then
               echo "skip: not a successful push build on main (event=$WR_EVENT, conclusion=$WR_CONCLUSION, branch=$WR_BRANCH)"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -83,8 +89,8 @@ jobs:
           else
             run_id="$RUN_INPUT"
             if [ -z "$run_id" ]; then
-              run_id="$(gh_retry gh run list --repo "$GITHUB_REPOSITORY" --workflow 010_build.yml \
-                --branch main --event push --limit 20 --json databaseId,conclusion \
+              run_id="$(gh_retry gh run list --repo "$GITHUB_REPOSITORY" --workflow "$BUILD_WORKFLOW" \
+                --branch "$DEFAULT_BRANCH" --event push --limit 20 --json databaseId,conclusion \
                 -q '.[] | select(.conclusion=="success") | .databaseId' | head -1)"
             fi
             if [ -z "$run_id" ]; then
@@ -101,13 +107,13 @@ jobs:
           names="$(gh_retry gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" -q '.artifacts[].name' 2>/dev/null || true)"
           # Тег ставится только на сборку варианта по умолчанию (mainline).
           # Ручная проверка другого варианта релизом не становится (RL-006, RL-007).
-          if ! printf '%s\n' "$names" | grep -q "^sdcard-${DEFAULT_BOOTLOADER}-"; then
-            if printf '%s\n' "$names" | grep -q '^sdcard-'; then
+          if ! printf '%s\n' "$names" | grep -q "^${ARTIFACT_PREFIX}-${DEFAULT_BOOTLOADER}-"; then
+            if printf '%s\n' "$names" | grep -q "^${ARTIFACT_PREFIX}-"; then
               echo "skip: the run built a non-default bootloader variant"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "ERROR: run $run_id has no sdcard-* artifact" >&2
+            echo "ERROR: run $run_id has no ${ARTIFACT_PREFIX}-* artifact" >&2
             exit 1
           fi
           # Сокращённый коммит сборки: его несёт имя журнала (WF-009).
@@ -130,22 +136,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
           if [ -z "$version" ]; then
@@ -172,8 +163,8 @@ jobs:
             fi
             # Тег уже создан, а публикация идёт или ждёт очередь concurrency:
             # ждём появления релиза до 5 минут, затем ошибка по RL-008.
-            pending="$(gh_retry gh run list --workflow 010_build.yml --event workflow_dispatch \
-              --branch main --limit 20 --json status \
+            pending="$(gh_retry gh run list --workflow "$BUILD_WORKFLOW" --event workflow_dispatch \
+              --branch "$DEFAULT_BRANCH" --limit 20 --json status \
               --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length' \
               2>/dev/null || echo 0)"
             if [ "${pending:-0}" -gt 0 ]; then
@@ -227,22 +218,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           # Подписанный аннотированный тег (CS-003): ключ из секрета, отправка
           # токеном чекаута. Событие от токена второй прогон не запускает;
@@ -281,24 +257,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          gh_retry gh workflow run 010_build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$VERSION"
+          gh_retry gh workflow run "$BUILD_WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f tag="$VERSION"
           echo "release run started for $VERSION"
 
       - name: 21.7 Upload log

@@ -40,6 +40,18 @@ env:
   COMPONENT_VARIANT: ${{ inputs.variant }}
   # RT-010, T14: артефакт Компонента до публикации живёт 5 дней.
   COMPONENT_RETENTION_DAYS: 5
+  # fallback: configs/project.env (BL-041)
+  RETRY_LIB: scripts/lib/retry.sh
+  # fallback: configs/project.env (BL-041)
+  UBOOT_ENV_FILE: uboot_src/config/uboot.env
+  # fallback: configs/project.env (BL-041)
+  UBOOT_OUT_DIR: uboot_src/out/bootloader
+  # fallback: configs/project.env (BL-041)
+  COMPONENT_REF_FILE: component-ref.txt
+  # fallback: configs/project.env (BL-041)
+  RELEASE_NOTES_MD: release_notes.md
+  # fallback: configs/project.env (BL-041)
+  RELEASE_NOTES_JSON: release_notes.json
 
 jobs:
   build:
@@ -57,7 +69,8 @@ jobs:
       - name: 1.2 resolve the pin
         id: pin
         run: |
-          . uboot_src/config/uboot.env
+          # shellcheck source=/dev/null
+          . "$UBOOT_ENV_FILE"
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
           commit="${UBOOT_COMMIT_OVERRIDE:-$UBOOT_COMMIT}"
           # WF-009: имя артефакта содержит сокращённый коммит Компонента (этот
@@ -85,22 +98,7 @@ jobs:
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ]; then
             echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
@@ -122,12 +120,12 @@ jobs:
         with:
           name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-sd
           path: |
-            uboot_src/out/bootloader/boot.bin
-            uboot_src/out/bootloader/u-boot.img
-            uboot_src/out/bootloader/uboot.commit
-            uboot_src/out/bootloader/uboot.version
-            uboot_src/out/bootloader/sha256sums
-            uboot_src/out/bootloader/SIZE.txt
+            ${{ env.UBOOT_OUT_DIR }}/boot.bin
+            ${{ env.UBOOT_OUT_DIR }}/u-boot.img
+            ${{ env.UBOOT_OUT_DIR }}/uboot.commit
+            ${{ env.UBOOT_OUT_DIR }}/uboot.version
+            ${{ env.UBOOT_OUT_DIR }}/sha256sums
+            ${{ env.UBOOT_OUT_DIR }}/SIZE.txt
           if-no-files-found: error
           # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
@@ -137,12 +135,12 @@ jobs:
         with:
           name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-nand
           path: |
-            uboot_src/out/bootloader/boot.bin
-            uboot_src/out/bootloader/uboot.bin
-            uboot_src/out/bootloader/uboot.commit
-            uboot_src/out/bootloader/uboot.version
-            uboot_src/out/bootloader/sha256sums
-            uboot_src/out/bootloader/SIZE.txt
+            ${{ env.UBOOT_OUT_DIR }}/boot.bin
+            ${{ env.UBOOT_OUT_DIR }}/uboot.bin
+            ${{ env.UBOOT_OUT_DIR }}/uboot.commit
+            ${{ env.UBOOT_OUT_DIR }}/uboot.version
+            ${{ env.UBOOT_OUT_DIR }}/sha256sums
+            ${{ env.UBOOT_OUT_DIR }}/SIZE.txt
           if-no-files-found: error
           # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
@@ -156,7 +154,7 @@ jobs:
           mkdir -p build
           archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
           # shellcheck disable=SC2086  # список файлов архива через пробел из project.env
-          tar -C uboot_src/out/bootloader -czf "$archive" $UBOOT_COMPONENT_ARCHIVE_FILES
+          tar -C "$UBOOT_OUT_DIR" -czf "$archive" $UBOOT_COMPONENT_ARCHIVE_FILES
           sum="$(sha256sum "$archive" | cut -d' ' -f1)"
           printf '%s  %s\n' "$sum" "$(basename "$archive")" > "$archive.sha256"
           stat -c %s "$archive" > build/SIZE.txt
@@ -167,7 +165,7 @@ jobs:
             echo "commit: ${GITHUB_SHA}"
             echo "variant: ${COMPONENT_VARIANT}"
             echo "identity: uboot=${COMPONENT_VARIANT}"
-          } > build/component-ref.txt
+          } > build/$COMPONENT_REF_FILE
           echo "OK: component version ${sum} ($(cat build/SIZE.txt) bytes)"
 
       - name: 1.9 checkout the Canon helper
@@ -176,22 +174,7 @@ jobs:
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ] || [ -z "$STANDARDS_REF" ]; then
             echo "ERROR: STANDARDS_REPO and STANDARDS_REF must be set (SS-025, WF-024)" >&2
@@ -206,22 +189,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . "$RETRY_LIB"
           set -euo pipefail
           sha7="${GITHUB_SHA:0:7}"
           tag="uboot-${COMPONENT_VARIANT}-${sha7}"
@@ -229,12 +197,13 @@ jobs:
           archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
           sum="$(sha256sum "$archive" | cut -d' ' -f1)"
           size="$(cat build/SIZE.txt)"
-          . uboot_src/config/uboot.env
+          # shellcheck source=/dev/null
+          . "$UBOOT_ENV_FILE"
           base="U-Boot \`${UBOOT_VERSION}\` (upstream commit \`${UBOOT_COMMIT}\`)"
           notes="tmp/uboot-notes.md"
           notes_root="tmp/component-notes"
           mkdir -p "$notes_root" tmp
-          cp release_notes.md "$notes_root/release_notes.md"
+          cp "$RELEASE_NOTES_MD" "$notes_root/$RELEASE_NOTES_MD"
           jq -n \
             --arg kind "$COMPONENT" \
             --arg variant "$COMPONENT_VARIANT" \
@@ -247,7 +216,7 @@ jobs:
             --arg published "$today" \
             --arg base "$base" \
             '{component: {kind:$kind, variant:$variant, date:$date, tag:$tag, source:$source, commit:$commit, sha256:$sha256, size:$size, published:$published, base:$base}}' \
-            > "$notes_root/release_notes.json"
+            > "$notes_root/$RELEASE_NOTES_JSON"
           # RT-027: карточка из release_notes.md по templates/component_release.md.
           node .standards/scripts/component_release.js "$notes_root" --output "$notes"
           # RT-026: повторный прогон того же коммита не перезаписывает версию.
@@ -258,7 +227,7 @@ jobs:
           gh_retry gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
             --title "uboot ${COMPONENT_VARIANT}, ${today}" --notes-file "$notes"
           gh_retry gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
-            "$archive" "$archive.sha256" build/SIZE.txt build/component-ref.txt
+            "$archive" "$archive.sha256" build/SIZE.txt build/$COMPONENT_REF_FILE
           gh_retry gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           echo "OK: published $tag"
 
@@ -279,8 +248,8 @@ jobs:
             if [ -f build/SIZE.txt ]; then
               echo "| Размер архива | \`$(cat build/SIZE.txt)\` байт |"
             fi
-            if [ -f build/component-ref.txt ]; then
-              echo "| Версия | \`sha256:$(sed -n 's/^version: //p' build/component-ref.txt)\` |"
+            if [ -f build/$COMPONENT_REF_FILE ]; then
+              echo "| Версия | \`sha256:$(sed -n 's/^version: //p' build/$COMPONENT_REF_FILE)\` |"
             fi
             echo
             echo "Граница проверки (BL-018): запуск U-Boot в QEMU не проверяется; приёмка — на реальной плате."

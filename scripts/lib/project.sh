@@ -43,17 +43,23 @@ project_config_path() {
 }
 
 # Цель OpenWrt из запрошенного конфига: CONFIG_TARGET_<цель>=y.
-project_target() {
-  local cfg
-  cfg="$(project_config_path)"
-  sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$cfg" 2>/dev/null | head -1
+project_target_from() {
+  sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$1" 2>/dev/null | head -1
 }
 
 # Подцель OpenWrt из запрошенного конфига: CONFIG_TARGET_<цель>_<подцель>=y.
+project_subtarget_from() {
+  sed -n 's/^CONFIG_TARGET_[a-z0-9_]*_\([a-z0-9_]*\)=y$/\1/p' "$1" 2>/dev/null | head -1
+}
+
+# Цель OpenWrt из конфига проекта (BUILD_CONFIG).
+project_target() {
+  project_target_from "$(project_config_path)"
+}
+
+# Подцель OpenWrt из конфига проекта (BUILD_CONFIG).
 project_subtarget() {
-  local cfg
-  cfg="$(project_config_path)"
-  sed -n 's/^CONFIG_TARGET_[a-z0-9_]*_\([a-z0-9_]*\)=y$/\1/p' "$cfg" 2>/dev/null | head -1
+  project_subtarget_from "$(project_config_path)"
 }
 
 # Строки раздела справочника: manifest_section <файл> <раздел>.

@@ -164,7 +164,7 @@ if [ -n "$fat_off" ]; then
   export MTOOLS_SKIP_CHECK=1
 
   variant="${BOOTLOADER:-$BOOTLOADER_DEFAULT}"
-  variant_dir="$HERE/bootloader/$variant"
+  variant_dir="$HERE/$BOOTLOADER_DIR/$variant"
 
   # Список файлов FAT — данные, а не код: FILES и ENV_FILES из variant.env
   # плюс [fat_extra] справочника. Дубликат (env-файл в FILES автора) не страшен.
@@ -210,7 +210,7 @@ if [ -n "$fat_off" ]; then
       if cmp -s "$TMP/$f" "$variant_dir/$f"; then
         ok "bootloader ($variant): $f matches the selected variant"
       else
-        bad "bootloader ($variant): $f differs from bootloader/$variant/$f"
+        bad "bootloader ($variant): $f differs from $BOOTLOADER_DIR/$variant/$f"
       fi
     done
   fi
@@ -245,11 +245,11 @@ if [ -n "$fat_off" ]; then
 
   # Битстрим: байт-в-байт с репозиторным
   if mcopy -i "$FAT" -o "::$BITSTREAM_FILE" "$TMP/$BITSTREAM_FILE" 2>/dev/null; then
-    if [ -f "$HERE/bitstream/$BITSTREAM_FILE" ] &&
-       [ "$(sha256sum < "$TMP/$BITSTREAM_FILE" | cut -d' ' -f1)" = "$(sha256sum < "$HERE/bitstream/$BITSTREAM_FILE" | cut -d' ' -f1)" ]; then
-      ok "$BITSTREAM_FILE in the image matches bitstream/"
+    if [ -f "$HERE/$BITSTREAM_DIR/$BITSTREAM_FILE" ] &&
+       [ "$(sha256sum < "$TMP/$BITSTREAM_FILE" | cut -d' ' -f1)" = "$(sha256sum < "$HERE/$BITSTREAM_DIR/$BITSTREAM_FILE" | cut -d' ' -f1)" ]; then
+      ok "$BITSTREAM_FILE in the image matches $BITSTREAM_DIR/"
     else
-      bad "$BITSTREAM_FILE in the image does not match bitstream/"
+      bad "$BITSTREAM_FILE in the image does not match $BITSTREAM_DIR/"
     fi
     # `|| true` обязателен: head закрывает поток раньше, gzip получает SIGPIPE,
     # а с `set -o pipefail` это уронило бы скрипт на ровном месте
