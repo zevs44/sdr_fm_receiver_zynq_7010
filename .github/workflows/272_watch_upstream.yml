@@ -12,7 +12,11 @@ run-name: 272 watch upstream · daily
 # тип Issue Task, метки kind:task и kind:update, без status:review (Q487).
 # Расширение проекта: если стек патчей ложится на новый тег, шаг 2.2 запускает
 # 010 build с новым тегом, а шаг 2.3 закрепляет .openwrt-version только после
-# успешной сборки (RT-018, BL-001).
+# успешной сборки (RT-018, BL-001). Автоматическая сборка действует только для
+# публичного репозитория и выполняется один раз на обновление — в прогоне,
+# открывшем Issue (шаг 2.1); после успеха шаг 2.3 пишет комментарий с итогом и
+# закрывает Issue (RT-035), на падении шаг 2.4 оставляет Issue открытым с
+# комментарием; повторной автоматической сборки нет (Q282).
 
 on:
   schedule:
@@ -133,6 +137,7 @@ jobs:
             echo "ERROR: watch_updates.txt is missing while update is found (RT-034)" >&2
             exit 1
           fi
+          created_any=0
           while IFS='|' read -r kind name version current source; do
             [ -n "$kind" ] || continue
             [ -n "$name" ] || continue
@@ -168,13 +173,19 @@ jobs:
               gh_retry gh issue comment "$existing" --body "$body" || exit 1
             else
               gh_retry gh issue create --title "$title" --body "$body" --label "kind:task" --label "kind:update" --type Task || exit 1
+              created_any=1
             fi
           done < watch_updates.txt
+          # Автоматическая сборка — один раз на обновление: только в прогоне,
+          # открывшем Issue (Q282); повторные сверки её не запускают.
+          if [ "$created_any" -eq 1 ]; then
+            echo "new_issue=true" >> "$GITHUB_OUTPUT"
+          fi
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 2.2 trigger build
         id: build
-        if: steps.watch.outputs.found == 'true' && steps.watch.outputs.patches_ok == 'true' && env.DRY_RUN != 'true'
+        if: steps.watch.outputs.found == 'true' && steps.watch.outputs.new_issue == 'true' && steps.watch.outputs.patches_ok == 'true' && env.DRY_RUN != 'true' && github.event.repository.private == false
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -256,11 +267,68 @@ jobs:
           git add "$OPENWRT_VERSION_FILE"
           if git diff --cached --quiet; then
             echo "OpenWrt version is already $tag; nothing to pin"
+            pinned="версия уже была закреплена ($tag)"
           else
             git commit -m "chore: update OpenWrt to $tag"
             gh_retry git push origin main
             echo "pinned OpenWrt $tag after successful build $RUN_ID"
+            pinned="коммит закрепления $(git rev-parse --short=7 HEAD)"
           fi
+          # Итог обновления — в Issue [update]: комментарий и закрытие в том же
+          # прогоне (RT-035, Q282).
+          kind="$(cut -d'|' -f1 watch_updates.txt | head -1)"
+          name="$(cut -d'|' -f2 watch_updates.txt | head -1)"
+          key="[update] [$kind]: $name"
+          issue="$(gh_retry gh issue list --state open --search "$key in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$issue" ]; then
+            gh_retry gh issue close "$issue" --reason completed --comment "Обновление применено: OpenWrt $tag, сборка $RUN_ID — success, $pinned. Закрыто автоматически (RT-018, RT-035)."
+            echo "issue #$issue closed after successful build $RUN_ID"
+          else
+            echo "no open issue for $key to close"
+          fi
+
+      - name: 2.4 comment build failure
+        if: failure() && steps.build.outputs.run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.build.outputs.run_id }}
+        run: |
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
+          set -euo pipefail
+          kind="$(cut -d'|' -f1 watch_updates.txt | head -1)"
+          name="$(cut -d'|' -f2 watch_updates.txt | head -1)"
+          tag="$(cut -d'|' -f3 watch_updates.txt | head -1)"
+          key="[update] [$kind]: $name"
+          issue="$(gh_retry gh issue list --state open --search "$key in:title" --json number --jq '.[0].number // empty')" || exit 1
+          if [ -z "$issue" ]; then
+            echo "no open issue for $key"
+            exit 0
+          fi
+          conclusion="$(gh_retry gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json conclusion --jq '.conclusion // "unknown"')" || conclusion="unknown"
+          if [ "$conclusion" = "success" ]; then
+            reason="сборка $RUN_ID успешна, но закрепление версии не выполнено"
+          else
+            reason="сборка $RUN_ID — $conclusion"
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          body="Автоматическое обновление OpenWrt $tag не применено: $reason ($url). Версия не изменена, Issue остаётся открытым; повторная автоматическая сборка не выполняется (RT-018, RT-035)."
+          gh_retry gh issue comment "$issue" --body "$body" || exit 1
+          echo "issue #$issue commented: $reason"
 
       - name: 9.1 report failure
         if: failure()
