@@ -5,18 +5,19 @@
  *
  *   node scripts/watch_upstream.js [корень-проекта]
  *
- * Закреплённая версия читается из .openwrt-version, доступная — из тегов
- * openwrt/openwrt (git ls-remote: без лимита API и без токена).
+ * Закреплённая версия читается из OPENWRT_VERSION_FILE, доступная — из тегов
+ * OPENWRT_UPSTREAM_SLUG (git ls-remote: без лимита API и без токена).
  *
- * Файлы результата (в корне проекта):
- *   watch_versions.txt — вид|имя|текущая версия|последняя версия|источник
- *   watch_updates.txt  — вид|имя|версия|текущая версия|источник (при обновлении)
- *   watch_patches.txt  — ok|FAIL|имя-патча — проверка стека патчей на новом теге
+ * Файлы результата (в корне проекта, имена — из configs/project.env):
+ *   WATCH_VERSIONS_FILE — вид|имя|текущая версия|последняя версия|источник
+ *   WATCH_UPDATES_FILE  — вид|имя|версия|текущая версия|источник (при обновлении)
+ *   WATCH_PATCHES_FILE  — ok|FAIL|имя-патча — проверка стека патчей на новом теге
  *
  * Отчёт печатается в stdout (его читает Summary прогона).
  * Код возврата: 0 — версии актуальны, 10 — найдено обновление (не ошибка),
  * 1 — ошибка проверки.
  *
+ * Сетевые вызовы git повторяются до трёх раз при временном сбое (WF-026).
  * Сообщения консоли — на английском: журнал шага читают в конвейере.
  */
 
@@ -29,6 +30,18 @@ const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(process.argv[2] || ".");
 const STABLE_TAG = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
+const RETRY_ATTEMPTS = 3;
+const RETRY_PAUSE_MS = 2000;
+const REQUIRED_ENV = [
+  "OPENWRT_REPO_URL",
+  "OPENWRT_UPSTREAM_SLUG",
+  "OPENWRT_UPSTREAM_NAME",
+  "OPENWRT_VERSION_FILE",
+  "TARGET_PATCHES_DIR",
+  "WATCH_VERSIONS_FILE",
+  "WATCH_UPDATES_FILE",
+  "WATCH_PATCHES_FILE",
+];
 
 /** Константы проекта: configs/project.env (BL-016), без повтора литералов в коде. */
 function readProjectEnv() {
@@ -47,7 +60,7 @@ function readProjectEnv() {
     if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
     env[key] = value;
   }
-  for (const key of ["OPENWRT_REPO_URL", "OPENWRT_UPSTREAM_SLUG", "OPENWRT_VERSION_FILE"]) {
+  for (const key of REQUIRED_ENV) {
     if (!env[key]) throw new Error(`configs/project.env has no ${key}`);
   }
   return env;
@@ -63,7 +76,13 @@ const PROJECT = (() => {
 })();
 const OPENWRT_URL = PROJECT.OPENWRT_REPO_URL;
 const OPENWRT_SLUG = PROJECT.OPENWRT_UPSTREAM_SLUG;
+const OPENWRT_NAME = PROJECT.OPENWRT_UPSTREAM_NAME;
 const VERSION_FILE = PROJECT.OPENWRT_VERSION_FILE;
+const PATCHES_DIR = PROJECT.TARGET_PATCHES_DIR;
+const VERSIONS_FILE = PROJECT.WATCH_VERSIONS_FILE;
+const UPDATES_FILE = PROJECT.WATCH_UPDATES_FILE;
+const PATCHES_FILE = PROJECT.WATCH_PATCHES_FILE;
+const KIND = "upstream";
 
 /** Сравнение стабильных тегов vX.Y.Z по числам (не по алфавиту). */
 function compareVersions(a, b) {
@@ -83,9 +102,26 @@ function run(cmd, args, options) {
   });
 }
 
+/** Сетевой вызов git с повтором до трёх раз (WF-026). */
+function runNetwork(cmd, args, options) {
+  let lastError;
+  for (let attempt = 1; attempt <= RETRY_ATTEMPTS; attempt += 1) {
+    try {
+      return run(cmd, args, options);
+    } catch (err) {
+      lastError = err;
+      if (attempt < RETRY_ATTEMPTS) {
+        console.log(`retry ${attempt}/${RETRY_ATTEMPTS}: ${cmd} ${args.join(" ")}`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_PAUSE_MS);
+      }
+    }
+  }
+  throw lastError;
+}
+
 /** Последний стабильный тег исходного репозитория. */
 function latestStableTag() {
-  const out = run("git", ["ls-remote", "--tags", "--refs", OPENWRT_URL]);
+  const out = runNetwork("git", ["ls-remote", "--tags", "--refs", OPENWRT_URL]);
   const tags = out
     .split(/\r?\n/)
     .map((line) => line.split("\t")[1] || "")
@@ -96,13 +132,13 @@ function latestStableTag() {
 }
 
 /**
- * Проверка, что стек патчей target_patches/ ложится на новый тег: патчи
+ * Проверка, что стек патчей PATCHES_DIR ложится на новый тег: патчи
  * накладываются по порядку имён на временный клон — как это делает apply.sh.
  * Индивидуальная проверка патча на чистом дереве неверна: часть патчей
  * зависит от предыдущих (0200 — от 0001, 0600 — от 0500).
  */
 function checkPatchStack(tag, results) {
-  const patchesDir = path.join(ROOT, "target_patches");
+  const patchesDir = path.join(ROOT, PATCHES_DIR);
   if (!fs.existsSync(patchesDir)) return;
   const patches = fs
     .readdirSync(patchesDir)
@@ -111,7 +147,7 @@ function checkPatchStack(tag, results) {
   if (patches.length === 0) return;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-upstream-"));
   try {
-    run("git", ["clone", "--depth", "1", "--branch", tag, "--quiet", OPENWRT_URL, tmp]);
+    runNetwork("git", ["clone", "--depth", "1", "--branch", tag, "--quiet", OPENWRT_URL, tmp]);
     for (const name of patches) {
       const file = path.join(patchesDir, name);
       try {
@@ -155,16 +191,16 @@ function main() {
   }
 
   const source = OPENWRT_SLUG;
-  fs.writeFileSync(path.join(ROOT, "watch_versions.txt"), `upstream|openwrt|${current}|${latest}|${source}\n`);
-  console.log(`upstream openwrt: pinned ${current}, latest ${latest} (${source})`);
+  fs.writeFileSync(path.join(ROOT, VERSIONS_FILE), `${KIND}|${OPENWRT_NAME}|${current}|${latest}|${source}\n`);
+  console.log(`upstream ${OPENWRT_NAME}: pinned ${current}, latest ${latest} (${source})`);
 
   if (compareVersions(latest, current) <= 0) {
     console.log("upstream versions are current");
     return 0;
   }
 
-  fs.writeFileSync(path.join(ROOT, "watch_updates.txt"), `upstream|openwrt|${latest}|${current}|${source}\n`);
-  console.log(`update found: openwrt ${current} -> ${latest}`);
+  fs.writeFileSync(path.join(ROOT, UPDATES_FILE), `${KIND}|${OPENWRT_NAME}|${latest}|${current}|${source}\n`);
+  console.log(`update found: ${OPENWRT_NAME} ${current} -> ${latest}`);
 
   const results = [];
   try {
@@ -179,7 +215,7 @@ function main() {
     else console.log(line);
   }
   fs.writeFileSync(
-    path.join(ROOT, "watch_patches.txt"),
+    path.join(ROOT, PATCHES_FILE),
     results.map((item) => `${item.ok ? "ok" : "FAIL"}|${item.name}\n`).join("")
   );
   const failed = results.filter((item) => !item.ok);

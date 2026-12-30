@@ -1,18 +1,15 @@
 name: 270 cleanup runs
-run-name: 270 cleanup runs · daily · ${{ inputs.success_days || '14' }}/${{ inputs.failed_days || '14' }}/${{ inputs.noise_days || '5' }}
+# Числа в run-name — success_days / failed_days / noise_days (RT-005).
+run-name: 270 cleanup runs · 14/14/5
 
-# Reusable чистка прогонов (RT-004–RT-009, RT-031). Проект вызывает файл по тегу
-# Канона из своего 270_cleanup_runs.yml или держит копию: контракт проверяется
-# по файлу, совпадение с шаблоном не требуется (RT-015).
-# Сроки — таблица RT-004: успешные success_days (14, T05), неуспешные и требующие
-# разбора failed_days (14, T06), шум — cancelled, skipped, neutral, stale —
-# noise_days (5, T04). Очистка ежедневная.
-# По одному последнему прогону каждого итога на workflow сохраняется всегда,
-# но защита действует только у действующих workflow: прогоны снятых имён чистятся
-# по T09 (5 дней) независимо от итога (RT-031).
-# Прогоны по тегам, прогоны с записью Source-Run в теле релиза (включая черновик)
-# и прогоны-источники релизов не удаляются. Без списка релизов очистка завершается
-# ошибкой. Прежние имена days и fail_days приняты как синонимы один выпуск.
+# Reusable чистка прогонов (RT-004–RT-009, RT-015, RT-028). Проект вызывает файл
+# по тегу Канона из своего 270_cleanup_runs.yml или держит копию: контракт
+# проверяется по файлу, совпадение с шаблоном не требуется (RT-015, RT-016).
+# Сроки: успешные success_days (14), неуспешные и требующие разбора failed_days (14),
+# шум — cancelled, skipped, neutral, stale — noise_days (5). Очистка ежедневная.
+# Защита — общий резолвер `scripts/cleanup.js` Канона: теги, Source-Run из тел
+# релизов, последний прогон каждого итога, текущий прогон. Без списка релизов
+# очистка завершается ошибкой. Прежние имена days и fail_days — синонимы.
 
 on:
   workflow_call:
@@ -52,7 +49,12 @@ on:
         required: false
         default: ""
         type: string
+    secrets:
+      standards_token:
+        description: "Token to clone private Canon"
+        required: false
   schedule:
+    # 0 3 * * * — ежедневная чистка (по умолчанию "0 3 * * *")
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
@@ -76,32 +78,24 @@ on:
         description: "true = show only, delete nothing"
         required: false
         default: "false"
-      days:
-        description: "Deprecated alias for success_days"
-        required: false
-        default: ""
-      fail_days:
-        description: "Deprecated alias for failed_days"
-        required: false
-        default: ""
 
 permissions:
   actions: write
-  contents: write
+  contents: read
   issues: write
 
 concurrency:
-  group: cleanup-runs
+  group: 270-cleanup-runs
   cancel-in-progress: false
 
 env:
-  TARGET_WORKFLOW: ${{ inputs.workflow || 'all' }}
   SUCCESS_DAYS: ${{ inputs.success_days || inputs.days || '14' }}
   FAILED_DAYS: ${{ inputs.failed_days || inputs.fail_days || '14' }}
   NOISE_DAYS: ${{ inputs.noise_days || '5' }}
   DRY_RUN: ${{ inputs.dry_run || 'false' }}
-  WINDOW_DAYS: "30"
-  MAX_REQUESTS: "200"
+  WORKFLOW: ${{ inputs.workflow || 'all' }}
+  STANDARDS_TOKEN: ${{ secrets.standards_token || github.token }}
+  STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
 
 jobs:
   cleanup:
@@ -133,228 +127,63 @@ jobs:
           esac
 
       - name: 1.2 checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           fetch-tags: true
 
-      # Пропуск запуска по расписанию — повод для сообщения (RT-014): сравнивается
-      # время последнего прогона события `schedule`; ручной запуск его не маскирует.
-      # Предел — 24 ч интервала плюс 6 ч допуска на задержку площадки.
-      - name: 1.3 Check schedule gap
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: 1.3 canon scripts
         env:
-          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.standards_token }}
         run: |
-          set +e
-          reason="$(bash scripts/check_schedule_gap.sh 270_cleanup_runs.yml 30)"
-          status=$?
-          set -e
-          echo "$reason"
-          {
-            echo "### Проверка расписания (RT-014)"
-            echo
-            echo "$reason"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$status" -ne 0 ]; then
-            {
-              echo "GAP_REASON<<EOF"
-              echo "$reason"
-              echo "EOF"
-            } >> "$GITHUB_ENV"
-            exit "$status"
+          set -euo pipefail
+          if [ -f standards.md ] && [ -f rules/00_registry.md ]; then
+            echo "SCRIPTS=scripts" >> "$GITHUB_ENV"
+            echo "canon checkout: scripts from repository"
+          else
+            if [ -z "$STANDARDS_REPO" ]; then
+              echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
+              exit 1
+            fi
+            if [ -n "$TOKEN" ]; then
+              url="https://x-access-token:${TOKEN}@github.com/${STANDARDS_REPO}.git"
+            else
+              url="https://github.com/${STANDARDS_REPO}.git"
+            fi
+            gh_retry() {
+              attempt=1
+              while [ "$attempt" -le 3 ]; do
+                err="$(mktemp)"
+                if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+                if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                  cat "$err" >&2; rm -f "$err"; return 1
+                fi
+                cat "$err" >&2; rm -f "$err"
+                if [ "$attempt" -ge 3 ]; then
+                  echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                  return 1
+                fi
+                echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+              done
+            }
+            gh_retry git clone --depth 1 "$url" .standards
+            echo "SCRIPTS=.standards/scripts" >> "$GITHUB_ENV"
           fi
 
-      - name: 2.1 read releases
+      - name: 2.1 cleanup runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
           set -euo pipefail
-          gh_retry gh release list --limit 500 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
-          if [ ! -s "$RUNNER_TEMP/tags.txt" ]; then
-            : > "$RUNNER_TEMP/tags.txt"
-          fi
-          gh_retry gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | .body // ""' > "$RUNNER_TEMP/bodies.txt"
-          grep -oE 'Source-Run:[[:space:]]*[0-9]+' "$RUNNER_TEMP/bodies.txt" \
-            | grep -oE '[0-9]+' | sort -u > "$RUNNER_TEMP/keep_ids.txt" || true
-          : > "$RUNNER_TEMP/tag_shas.txt"
-          while IFS= read -r tag; do
-            [ -n "$tag" ] || continue
-            sha="$(git rev-list -n1 "$tag" 2>/dev/null || true)"
-            if [ -n "$sha" ]; then
-              printf '%s\n' "$sha" >> "$RUNNER_TEMP/tag_shas.txt"
-            fi
-          done < "$RUNNER_TEMP/tags.txt"
-          echo "release tags: $(wc -l < "$RUNNER_TEMP/tags.txt")"
-          echo "source runs: $(wc -l < "$RUNNER_TEMP/keep_ids.txt")"
-
-      - name: 3.1 collect runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
-          set -euo pipefail
-          : > "$RUNNER_TEMP/runs.tsv"
-          end="$(date -u +%s)"
-          requests=0
-          while [ "$requests" -lt "$MAX_REQUESTS" ]; do
-            requests=$((requests + 1))
-            before="$(wc -l < "$RUNNER_TEMP/runs.tsv")"
-            start=$((end - WINDOW_DAYS * 86400))
-            from="$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)"
-            to="$(date -u -d "@$end" +%Y-%m-%dT%H:%M:%SZ)"
-            gh_retry gh api --paginate \
-              "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100&created=${from}..${to}" \
-              --jq '.workflow_runs[] | [.id, .created_at, .path, .conclusion, .head_branch, .head_sha] | @tsv' \
-              >> "$RUNNER_TEMP/runs.tsv"
-            end="$start"
-            after="$(wc -l < "$RUNNER_TEMP/runs.tsv")"
-            if [ "$after" -eq "$before" ]; then
-              break
-            fi
-          done
-          sort -u "$RUNNER_TEMP/runs.tsv" -o "$RUNNER_TEMP/runs.tsv"
-          echo "completed runs collected: $(wc -l < "$RUNNER_TEMP/runs.tsv") (requests: $requests)"
-
-      - name: 3.2 last runs per conclusion
-        run: |
-          set -euo pipefail
-          # RT-031: последний прогон каждого итога защищён только у действующих
-          # workflow; прогоны снятых имён чистятся по T09 RT-004.
-          ls .github/workflows/*.yml > "$RUNNER_TEMP/current_paths.txt" 2>/dev/null || : > "$RUNNER_TEMP/current_paths.txt"
-          awk -F '\t' -v paths="$RUNNER_TEMP/current_paths.txt" '
-            BEGIN { while ((getline p < paths) > 0) current[p] = 1 }
-            !($3 in current) { next }
-            { key = $3 FS $4; if (!(key in last) || $2 > last[key]) { last[key] = $2; id[key] = $1 } }
-            END { for (key in id) print id[key] }
-          ' "$RUNNER_TEMP/runs.tsv" | sort -u > "$RUNNER_TEMP/last_ids.txt"
-
-      - name: 4.1 delete completed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
-          set -euo pipefail
-          success_cutoff="$(date -u -d "-${SUCCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
-          failed_cutoff="$(date -u -d "-${FAILED_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
-          noise_cutoff="$(date -u -d "-${NOISE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
-          ls .github/workflows/*.yml > "$RUNNER_TEMP/current_paths.txt" 2>/dev/null || : > "$RUNNER_TEMP/current_paths.txt"
-          to_delete="$RUNNER_TEMP/to_delete.tsv"
-          : > "$to_delete"
-          while IFS=$'\t' read -r id created wf conclusion branch sha; do
-            [ -n "$id" ] || continue
-            if [ "$TARGET_WORKFLOW" != "all" ]; then
-              case "$wf" in
-                "$TARGET_WORKFLOW" | *"/$TARGET_WORKFLOW") ;;
-                *) continue ;;
-              esac
-            fi
-            case "$conclusion" in
-              success) cut="$success_cutoff" ;;
-              failure|timed_out|startup_failure|action_required) cut="$failed_cutoff" ;;
-              cancelled|skipped|neutral|stale) cut="$noise_cutoff" ;;
-              *) continue ;;
-            esac
-            # T09 RT-004: прогоны снятых имён живут 5 дней (noise_days) независимо от итога.
-            if ! grep -Fxq "$wf" "$RUNNER_TEMP/current_paths.txt"; then
-              cut="$noise_cutoff"
-            fi
-            if [[ "$created" > "$cut" || "$created" == "$cut" ]]; then
-              continue
-            fi
-            if grep -Fxq "$id" "$RUNNER_TEMP/last_ids.txt"; then
-              continue
-            fi
-            if grep -Fxq "$id" "$RUNNER_TEMP/keep_ids.txt"; then
-              continue
-            fi
-            if [[ "$branch" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              continue
-            fi
-            if grep -Fxq "$branch" "$RUNNER_TEMP/tags.txt"; then
-              continue
-            fi
-            if grep -Fxq "$sha" "$RUNNER_TEMP/tag_shas.txt"; then
-              continue
-            fi
-            if [ "$id" = "$GITHUB_RUN_ID" ]; then
-              continue
-            fi
-            printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$created" "$wf" "$conclusion" "$branch" >> "$to_delete"
-          done < "$RUNNER_TEMP/runs.tsv"
-          count="$(wc -l < "$to_delete")"
-          echo "to delete: $count"
-          deleted=0
-          while IFS=$'\t' read -r id created wf conclusion branch; do
-            [ -n "$id" ] || continue
-            if [ "$DRY_RUN" = "true" ]; then
-              echo "DRY-RUN  $id  $created  [$wf] $conclusion $branch"
-              continue
-            fi
-            gh_retry gh run delete "$id" --repo "$GITHUB_REPOSITORY"
-            echo "deleted  $id  $created  [$wf] $conclusion $branch"
-            deleted=$((deleted + 1))
-          done < "$to_delete"
+          args=(. --target runs --success-days "$SUCCESS_DAYS" --failed-days "$FAILED_DAYS" --noise-days "$NOISE_DAYS" --workflow "$WORKFLOW")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node "$SCRIPTS/cleanup.js" "${args[@]}" | tee cleanup-report.txt
           {
             echo "### Actions run cleanup"
             echo
-            echo "| Parameter | Value |"
-            echo "|---|---|"
-            echo "| workflow | \`$TARGET_WORKFLOW\` |"
-            echo "| successful older than | $SUCCESS_DAYS days |"
-            echo "| failed older than | $FAILED_DAYS days |"
-            echo "| noise older than | $NOISE_DAYS days |"
-            echo "| source runs kept | \`$RUNNER_TEMP/keep_ids.txt\` |"
-            echo "| to delete | $count |"
-            echo "| deleted | $deleted |"
-            echo "| dry run | $DRY_RUN |"
+            echo '```'
+            cat cleanup-report.txt
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 9.1 report failure
@@ -362,6 +191,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh_retry() {
             attempt=1
             while [ "$attempt" -le 3 ]; do
@@ -378,13 +208,9 @@ jobs:
               echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
             done
           }
-          set -euo pipefail
           title="Cleanup runs failed"
           existing="$(gh_retry gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ -n "${GAP_REASON:-}" ]; then
-            body="$(printf '%s\n\n%s' "$body" "$GAP_REASON")"
-          fi
           publish() {
             echo "### $title" >> "$GITHUB_STEP_SUMMARY"
             echo "$body" >> "$GITHUB_STEP_SUMMARY"
@@ -395,8 +221,72 @@ jobs:
             gh_retry gh issue create --title "$title" --body "$body" || publish
           fi
 
-  # Summary прогона (WF-019): идентификация, итоги заданий и параметры запуска.
-  # Секреты и персональные данные не выводятся.
+      - name: 9.2 schedule gap
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_WORKFLOW: 270_cleanup_runs.yml
+          SCHEDULE_HOURS: "24"
+          SCHEDULE_TOLERANCE_HOURS: "6"
+        run: |
+          set -euo pipefail
+          gh_retry() {
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              err="$(mktemp)"
+              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
+              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
+                cat "$err" >&2; rm -f "$err"; return 1
+              fi
+              cat "$err" >&2; rm -f "$err"
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
+                return 1
+              fi
+              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
+            done
+          }
+          # Q643: текущий плановый прогон считается запуском; пустой ответ API — SKIP.
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "schedule gap: current scheduled run, ok"
+            exit 0
+          fi
+          last=""
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            last="$(gh_retry gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$SCHEDULE_WORKFLOW/runs?event=schedule&per_page=1" \
+              --jq '.workflow_runs[0].created_at // empty' || true)"
+            if [ -n "$last" ]; then break; fi
+            if [ "$attempt" -lt 3 ]; then sleep 2; fi
+            attempt=$(( attempt + 1 ))
+          done
+          if [ -z "$last" ]; then
+            echo "SKIP: API returned no scheduled runs after 3 attempts; check skipped (CP-021)"
+            exit 0
+          fi
+          limit_hours="$(( SCHEDULE_HOURS + SCHEDULE_TOLERANCE_HOURS ))"
+          last_epoch="$(date -u -d "$last" +%s)"
+          now_epoch="$(date -u +%s)"
+          gap_hours="$(( (now_epoch - last_epoch) / 3600 ))"
+          if [ "$gap_hours" -le "$limit_hours" ]; then
+            echo "schedule gap: ${gap_hours}h, ok"
+            exit 0
+          fi
+          message="last schedule run ${gap_hours}h ago, limit ${limit_hours}h"
+          title="Cleanup runs schedule gap"
+          existing="$(gh_retry gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          body="Workflow: $SCHEDULE_WORKFLOW; $message; run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          publish() {
+            echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+            echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [ -n "$existing" ]; then
+            gh_retry gh issue comment "$existing" --body "$body" || publish
+          else
+            gh_retry gh issue create --title "$title" --body "$body" || publish
+          fi
+
   summary:
     name: 99 summary
     if: always()

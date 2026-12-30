@@ -116,11 +116,11 @@ done < "$REQ"
 # ошибке: звук и NAND исчезают из ядра, а сборка остаётся успешной.
 # Имя файла берём шаблоном и версией сортировки: при смене ядра оно станет
 # config-6.18, config-7.0 и т. п. Каталог цели берётся из запрошенного конфига.
-TARGET="$(sed -n 's/^CONFIG_TARGET_\([a-z0-9_]*\)=y$/\1/p' "$REQ" | head -1)"
+TARGET="$(project_target_from "$REQ")"
 if [ -z "$TARGET" ]; then
   TARGET="$(project_target)"
 fi
-KCONF="$(find "$OWRT/target/linux/$TARGET" -maxdepth 1 -name 'config-[0-9]*' 2>/dev/null | sort -V | tail -1 || true)"
+KCONF="$(find "$OWRT/target/linux/$TARGET" -maxdepth 1 -name "${KERNEL_CONFIG_GLOB:?KERNEL_CONFIG_GLOB is not set}" 2>/dev/null | sort -V | tail -1 || true)"
 if [ -z "$KCONF" ]; then
   echo
   echo "ERROR: no config-<version> in target/linux/$TARGET — target not found or patches did not apply." >&2

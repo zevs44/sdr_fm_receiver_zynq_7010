@@ -51,9 +51,9 @@ OWRT="$(cd "$OWRT" && pwd)"
 
 echo "== 1. patches =="
 shopt -s nullglob
-patches=("$HERE"/target_patches/*.patch)
+patches=("$HERE/$TARGET_PATCHES_DIR"/*.patch)
 if [ ${#patches[@]} -eq 0 ]; then
-  echo "   WARNING: no patches in target_patches/."
+  echo "   WARNING: no patches in $TARGET_PATCHES_DIR/."
   echo "   The image will be built without board support and without PL nodes."
 else
   for p in "${patches[@]}"; do
@@ -75,11 +75,11 @@ echo "== 2. files for the FAT partition =="
 # sha256sums исключают подмену. Общие данные платы (uboot_env*) остаются в
 # bootloader/author/ и подключаются полем ENV_FILES.
 BOOTLOADER="${BOOTLOADER:-$BOOTLOADER_DEFAULT}"
-BL_DIR="$HERE/bootloader/$BOOTLOADER"
+BL_DIR="$HERE/$BOOTLOADER_DIR/$BOOTLOADER"
 if [ ! -f "$BL_DIR/variant.env" ]; then
   echo "ERROR: unknown bootloader variant '$BOOTLOADER' (no $BL_DIR/variant.env)" >&2
   # shellcheck disable=SC2012,SC2035  # короткий список каталогов для человека
-  echo "   Available: $(cd "$HERE/bootloader" && ls -d */ 2>/dev/null | tr -d '/')" >&2
+  echo "   Available: $(cd "$HERE/$BOOTLOADER_DIR" && ls -d */ 2>/dev/null | tr -d '/')" >&2
   exit 1
 fi
 # shellcheck source=/dev/null
@@ -113,15 +113,15 @@ for f in $FILES; do
 done
 # shellcheck disable=SC2086
 for f in ${ENV_FILES:-}; do
-  if [ ! -f "$HERE/bootloader/$f" ]; then
-    echo "ERROR: shared environment file bootloader/$f is missing" >&2
+  if [ ! -f "$HERE/$BOOTLOADER_DIR/$f" ]; then
+    echo "ERROR: shared environment file $BOOTLOADER_DIR/$f is missing" >&2
     exit 1
   fi
-  cp "$HERE/bootloader/$f" "$OWRT/$FAT_STAGING_DIR/$(basename "$f")"
-  echo "   bootloader ($BOOTLOADER): $(basename "$f") from bootloader/$f"
+  cp "$HERE/$BOOTLOADER_DIR/$f" "$OWRT/$FAT_STAGING_DIR/$(basename "$f")"
+  echo "   bootloader ($BOOTLOADER): $(basename "$f") from $BOOTLOADER_DIR/$f"
 done
-if [ -f "$HERE/bitstream/$BITSTREAM_FILE" ]; then
-  cp "$HERE/bitstream/$BITSTREAM_FILE" "$OWRT/$FAT_STAGING_DIR/$BITSTREAM_FILE"
+if [ -f "$HERE/$BITSTREAM_DIR/$BITSTREAM_FILE" ]; then
+  cp "$HERE/$BITSTREAM_DIR/$BITSTREAM_FILE" "$OWRT/$FAT_STAGING_DIR/$BITSTREAM_FILE"
   echo "   bitstream: $(wc -c < "$OWRT/$FAT_STAGING_DIR/$BITSTREAM_FILE") bytes"
 else
   echo "   no bitstream — the image will be built without PL (fpga loadb will not work)"
@@ -138,11 +138,11 @@ echo "   $(basename "$UENV_FILE"): copied"
 # (configs/project.env); uEnv.txt остаётся в FAT.
 # shellcheck disable=SC2086
 for sub in $ROOTFS_SUBDIRS; do
-  src="$HERE/files/$sub"
+  src="$HERE/$ROOTFS_FILES_DIR/$sub"
   [ -d "$src" ] || continue
-  mkdir -p "$OWRT/files/$sub"
-  cp -a "$src/." "$OWRT/files/$sub/"
-  echo "   files/$sub: $(( $(find "$OWRT/files/$sub" -type f | wc -l) )) file(s) in the root filesystem"
+  mkdir -p "$OWRT/$ROOTFS_FILES_DIR/$sub"
+  cp -a "$src/." "$OWRT/$ROOTFS_FILES_DIR/$sub/"
+  echo "   $ROOTFS_FILES_DIR/$sub: $(( $(find "$OWRT/$ROOTFS_FILES_DIR/$sub" -type f | wc -l) )) file(s) in the root filesystem"
 done
 # Хендлеры кнопок, hotplug-скрипты и служебные программы запускаются
 # оболочкой: бит x нужен в образе, а не только в рабочей копии. Git на Windows
@@ -163,13 +163,13 @@ if [ ! -f feeds.conf.default ]; then
 fi
 if [ -f feeds.conf ]; then
   echo "   WARNING: feeds.conf exists; it takes precedence over feeds.conf.default." >&2
-  echo "   Add 'src-link antminer $HERE/packages' to feeds.conf manually if the build needs it." >&2
+  echo "   Add 'src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR' to feeds.conf manually if the build needs it." >&2
 fi
-if ! grep -q '^src-link antminer ' feeds.conf.default 2>/dev/null; then
-  echo "src-link antminer $HERE/packages" >> feeds.conf.default
-  echo "   src-link antminer -> $HERE/packages added"
+if ! grep -q "^src-link $FEED_NAME " feeds.conf.default 2>/dev/null; then
+  echo "src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR" >> feeds.conf.default
+  echo "   src-link $FEED_NAME -> $HERE/$FEEDS_PACKAGES_DIR added"
 else
-  echo "   src-link antminer is already configured"
+  echo "   src-link $FEED_NAME is already configured"
 fi
 ./scripts/feeds update -a
 # Ставим ВСЕ фиды, а не только antminer: `feeds install -p antminer` подтягивает

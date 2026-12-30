@@ -21,7 +21,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/lib/project.sh"
 project_env_load
 
-OUT="$HERE/scripts/expected_artifacts.sha256"
+OUT="$HERE/$EXPECTED_ARTIFACTS_FILE"
 cd "$HERE"
 
 files=()
@@ -34,14 +34,14 @@ add_file() {
 }
 
 shopt -s nullglob
-for variant_env in bootloader/*/variant.env; do
+for variant_env in "$BOOTLOADER_DIR"/*/variant.env; do
   dir="$(dirname "$variant_env")"
   # shellcheck disable=SC2046  # списки файлов через пробел из variant.env
   for f in $(bootloader_value "$dir" FILES) $(bootloader_value "$dir" ENV_FILES); do
     case "$f" in
       /*) path="$f" ;;
       *)
-        if [ -f "$dir/$f" ]; then path="$dir/$f"; else path="bootloader/$f"; fi
+        if [ -f "$dir/$f" ]; then path="$dir/$f"; else path="$BOOTLOADER_DIR/$f"; fi
         ;;
     esac
     if [ -f "$path" ]; then
@@ -51,7 +51,7 @@ for variant_env in bootloader/*/variant.env; do
     fi
   done
 done
-for f in "bitstream/$BITSTREAM_FILE" "$UENV_FILE"; do
+for f in "$BITSTREAM_DIR/$BITSTREAM_FILE" "$UENV_FILE"; do
   if [ -f "$f" ]; then
     add_file "$f"
   else
@@ -66,7 +66,7 @@ fi
 
 {
   echo "# Контрольные суммы входных двоичных файлов."
-  echo "# Проверяются до сборки: sha256sum -c scripts/expected_artifacts.sha256"
+  echo "# Проверяются до сборки: sha256sum -c $EXPECTED_ARTIFACTS_FILE"
   echo "# Ловит битый коммит, порчу переводов строк и подмену артефакта."
   echo "# Обновление: bash scripts/update_expected_artifacts.sh"
   # На Windows sha256sum пишет «*путь» (двоичный режим); приводим к обычным
