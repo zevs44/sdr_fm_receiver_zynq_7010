@@ -39,8 +39,6 @@ concurrency:
 
 env:
   # fallback: configs/project.env (BL-041)
-  RETRY_LIB: scripts/lib/retry.sh
-  # fallback: configs/project.env (BL-041)
   WATCH_VERSIONS_FILE: watch_versions.txt
   # fallback: configs/project.env (BL-041)
   WATCH_UPDATES_FILE: watch_updates.txt
@@ -65,7 +63,7 @@ jobs:
         id: watch
         run: |
           set -euo pipefail
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           if [ ! -f "$WATCH_SCRIPT" ]; then
             echo "ERROR: watch script not found: $WATCH_SCRIPT" >&2
             exit 1
@@ -191,7 +189,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           tag="$(cut -d'|' -f3 "$WATCH_UPDATES_FILE" | head -1)"
           if [ -z "$tag" ]; then
@@ -220,7 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.build.outputs.run_id }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           . scripts/lib/project.sh
           project_env_load
@@ -265,7 +263,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.build.outputs.run_id }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           kind="$(cut -d'|' -f1 "$WATCH_UPDATES_FILE" | head -1)"
           name="$(cut -d'|' -f2 "$WATCH_UPDATES_FILE" | head -1)"
@@ -293,7 +291,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           title="272 watch upstream failed"
           existing="$(gh_retry gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')" || existing=""
           body="Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -318,7 +316,7 @@ jobs:
           SCHEDULE_TOLERANCE_HOURS: "6"
         run: |
           set -euo pipefail
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           # Q643: текущий плановый прогон считается запуском; пустой ответ API — SKIP.
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             echo "schedule gap: current scheduled run, ok"

@@ -20,8 +20,6 @@ concurrency:
 
 env:
   INSPECT_LOG: ${{ github.workspace }}/inspect-artifact.log
-  # fallback: configs/project.env (BL-041)
-  RETRY_LIB: scripts/lib/retry.sh
 
 jobs:
   inspect:
@@ -39,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           exec > >(tee -a "$INSPECT_LOG") 2>&1
           mkdir -p art
           prefix="$(bash scripts/project_env.sh --get ARTIFACT_PREFIX)"

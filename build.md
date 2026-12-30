@@ -379,7 +379,7 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Параллельность make | `configs/project.env` → `DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
 | Репозиторий для слежения | `configs/project.env` → `OPENWRT_REPO_URL`, `OPENWRT_UPSTREAM_SLUG`, `OPENWRT_UPSTREAM_NAME`; читает `scripts/watch_upstream.js` | `openwrt/openwrt` | при переходе на форк |
 | Файл версии | `configs/project.env` → `OPENWRT_VERSION_FILE` | `.openwrt-version` | почти никогда |
-| Библиотека повтора сети | `configs/project.env` → `RETRY_LIB`; подключается в шагах как `. "$RETRY_LIB"` | `scripts/lib/retry.sh` | при смене библиотеки |
+| Библиотека повтора сети | `scripts/lib/retry.sh`; подключается в шагах как `. scripts/lib/retry.sh` | `scripts/lib/retry.sh` | при смене библиотеки |
 | Файлы сверки версий | `configs/project.env` → `WATCH_VERSIONS_FILE`, `WATCH_UPDATES_FILE`, `WATCH_PATCHES_FILE` | `watch_versions.txt`, `watch_updates.txt`, `watch_patches.txt` | почти никогда |
 | Фильтр стабильных тегов | `scripts/watch_upstream.js` (`STABLE_TAG`) | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |

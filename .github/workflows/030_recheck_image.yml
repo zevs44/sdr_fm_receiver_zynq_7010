@@ -41,8 +41,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # fallback: configs/project.env (BL-041)
-  RETRY_LIB: scripts/lib/retry.sh
 
 jobs:
   check:
@@ -66,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           mkdir -p artifacts
           prefix="$(bash scripts/project_env.sh --get ARTIFACT_PREFIX)"
           gh_retry gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" \

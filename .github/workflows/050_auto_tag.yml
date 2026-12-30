@@ -38,8 +38,6 @@ env:
   BUILD_WORKFLOW: 010_build.yml
   # fallback: configs/project.env (BL-041)
   ARTIFACT_PREFIX: sdcard
-  # fallback: configs/project.env (BL-041)
-  RETRY_LIB: scripts/lib/retry.sh
 
 jobs:
   tag:
@@ -136,7 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
           if [ -z "$version" ]; then
@@ -218,7 +216,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           # Подписанный аннотированный тег (CS-003): ключ из секрета, отправка
           # токеном чекаута. Событие от токена второй прогон не запускает;
@@ -257,7 +255,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           gh_retry gh workflow run "$BUILD_WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f tag="$VERSION"
           echo "release run started for $VERSION"

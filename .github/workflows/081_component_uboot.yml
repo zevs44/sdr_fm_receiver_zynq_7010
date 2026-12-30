@@ -41,8 +41,6 @@ env:
   # RT-010, T14: артефакт Компонента до публикации живёт 5 дней.
   COMPONENT_RETENTION_DAYS: 5
   # fallback: configs/project.env (BL-041)
-  RETRY_LIB: scripts/lib/retry.sh
-  # fallback: configs/project.env (BL-041)
   UBOOT_ENV_FILE: uboot_src/config/uboot.env
   # fallback: configs/project.env (BL-041)
   UBOOT_OUT_DIR: uboot_src/out/bootloader
@@ -98,7 +96,7 @@ jobs:
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ]; then
             echo "ERROR: STANDARDS_REPO is not set (SS-025)" >&2
@@ -165,7 +163,7 @@ jobs:
             echo "commit: ${GITHUB_SHA}"
             echo "variant: ${COMPONENT_VARIANT}"
             echo "identity: uboot=${COMPONENT_VARIANT}"
-          } > build/$COMPONENT_REF_FILE
+          } > "build/$COMPONENT_REF_FILE"
           echo "OK: component version ${sum} ($(cat build/SIZE.txt) bytes)"
 
       - name: 1.9 checkout the Canon helper
@@ -174,7 +172,7 @@ jobs:
           STANDARDS_REPO: ${{ vars.STANDARDS_REPO }}
           STANDARDS_REF: ${{ vars.STANDARDS_REF }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           if [ -z "$STANDARDS_REPO" ] || [ -z "$STANDARDS_REF" ]; then
             echo "ERROR: STANDARDS_REPO and STANDARDS_REF must be set (SS-025, WF-024)" >&2
@@ -189,7 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . "$RETRY_LIB"
+          . scripts/lib/retry.sh
           set -euo pipefail
           sha7="${GITHUB_SHA:0:7}"
           tag="uboot-${COMPONENT_VARIANT}-${sha7}"
@@ -227,7 +225,7 @@ jobs:
           gh_retry gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
             --title "uboot ${COMPONENT_VARIANT}, ${today}" --notes-file "$notes"
           gh_retry gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
-            "$archive" "$archive.sha256" build/SIZE.txt build/$COMPONENT_REF_FILE
+            "$archive" "$archive.sha256" build/SIZE.txt "build/$COMPONENT_REF_FILE"
           gh_retry gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           echo "OK: published $tag"
 
@@ -248,8 +246,8 @@ jobs:
             if [ -f build/SIZE.txt ]; then
               echo "| Размер архива | \`$(cat build/SIZE.txt)\` байт |"
             fi
-            if [ -f build/$COMPONENT_REF_FILE ]; then
-              echo "| Версия | \`sha256:$(sed -n 's/^version: //p' build/$COMPONENT_REF_FILE)\` |"
+            if [ -f "build/$COMPONENT_REF_FILE" ]; then
+              echo "| Версия | \`sha256:$(sed -n 's/^version: //p' "build/$COMPONENT_REF_FILE")\` |"
             fi
             echo
             echo "Граница проверки (BL-018): запуск U-Boot в QEMU не проверяется; приёмка — на реальной плате."
