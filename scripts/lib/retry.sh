@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # lib/retry.sh — общий повтор сетевых вызовов конвейера (WF-026).
-# Подключается из скриптов и шагов workflow после checkout:
-#   . "$RETRY_LIB"          (в шаге конвейера, RETRY_LIB из configs/project.env)
-#   . scripts/lib/retry.sh  (в скрипте репозитория)
+# Подключается из шагов workflow и скриптов репозитория после checkout:
+#   . scripts/lib/retry.sh
 # Вызов: gh_retry gh issue list ...; gh_retry git fetch origin main
 # Повторяются только временные сбои сети, 5xx и 429; постоянные 4xx и ошибки
 # запроса возвращаются сразу. Параметры: RETRY_ATTEMPTS (3), RETRY_PAUSE (2 с).
