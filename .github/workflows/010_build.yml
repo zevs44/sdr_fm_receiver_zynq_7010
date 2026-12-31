@@ -1,7 +1,7 @@
 name: 010 build
 # Вариант загрузчика виден в заголовке прогона: ручной запуск задаёт его
 # входом, push-сборка берёт репозиторную переменную.
-run-name: 010 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
+run-name: 010 build · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER }}
 
 # Единый конвейер: 01 lint → 02 build → 03 qemu smoke → 04 release.
 # Каждая джоба — шаг конвейера, сбои видны по номеру в списке прогона.
@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       bootloader:
-        description: "Bootloader variant for the image"
+        description: "Bootloader variant for the image (list mirrors bootloader/ variants; validated in step 1.2)"
         type: choice
         options: [mainline, author]
         default: mainline
@@ -75,7 +75,7 @@ concurrency:
   # отмена безопасна. Прогон по тегу не отменяем никогда: это публикация релиза.
   # Вариант загрузчика входит в группу (RT-002, WF-007): author и mainline
   # собираются одновременно, и ручной author не вытесняется пушем mainline.
-  group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
+  group: build-image-${{ github.ref }}-${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
@@ -115,10 +115,15 @@ jobs:
       fit_file: ${{ steps.constants.outputs.fit_file }}
       bitstream_file: ${{ steps.constants.outputs.bitstream_file }}
       bitstream_dir: ${{ steps.constants.outputs.bitstream_dir }}
+      bitstream_magic: ${{ steps.constants.outputs.bitstream_magic }}
       bootloader_dir: ${{ steps.constants.outputs.bootloader_dir }}
       expected_artifacts_file: ${{ steps.constants.outputs.expected_artifacts_file }}
       component_ref_file: ${{ steps.constants.outputs.component_ref_file }}
       workflows_json: ${{ steps.constants.outputs.workflows_json }}
+      openwrt_host_bin_dir: ${{ steps.constants.outputs.openwrt_host_bin_dir }}
+      openwrt_config_file: ${{ steps.constants.outputs.openwrt_config_file }}
+      openwrt_logs_dir: ${{ steps.constants.outputs.openwrt_logs_dir }}
+      changelog_file: ${{ steps.constants.outputs.changelog_file }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -127,7 +132,27 @@ jobs:
 
       - name: 1.2 Resolve project constants
         id: constants
-        run: bash scripts/project_env.sh --github-output
+        env:
+          VAR_DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER }}
+          INPUT_BOOTLOADER: ${{ inputs.bootloader }}
+        run: |
+          set -euo pipefail
+          bash scripts/project_env.sh --github-output
+          expected="$(bash scripts/project_env.sh --get BOOTLOADER_DEFAULT)"
+          bl_dir="$(bash scripts/project_env.sh --get BOOTLOADER_DIR)"
+          if [ -z "$VAR_DEFAULT_BOOTLOADER" ]; then
+            echo "ERROR: repository variable DEFAULT_BOOTLOADER is not set (WF-007); expected '$expected'" >&2
+            exit 1
+          fi
+          if [ "$VAR_DEFAULT_BOOTLOADER" != "$expected" ]; then
+            echo "ERROR: repository variable DEFAULT_BOOTLOADER ($VAR_DEFAULT_BOOTLOADER) differs from BOOTLOADER_DEFAULT=$expected in configs/project.env" >&2
+            exit 1
+          fi
+          requested="${INPUT_BOOTLOADER:-$VAR_DEFAULT_BOOTLOADER}"
+          if [ ! -f "$bl_dir/$requested/variant.env" ]; then
+            echo "ERROR: unknown bootloader variant '$requested' (no $bl_dir/$requested/variant.env)" >&2
+            exit 1
+          fi
 
       - name: 1.3 Resolve commit
         id: head
@@ -261,9 +286,13 @@ jobs:
       OPENWRT_VERSION_FILE: ${{ needs.lint.outputs.openwrt_version_file }}
       BITSTREAM_FILE: ${{ needs.lint.outputs.bitstream_file }}
       BITSTREAM_DIR: ${{ needs.lint.outputs.bitstream_dir }}
+      BITSTREAM_MAGIC: ${{ needs.lint.outputs.bitstream_magic }}
       BOOTLOADER_DIR: ${{ needs.lint.outputs.bootloader_dir }}
       EXPECTED_ARTIFACTS_FILE: ${{ needs.lint.outputs.expected_artifacts_file }}
       COMPONENT_REF_FILE: ${{ needs.lint.outputs.component_ref_file }}
+      OPENWRT_HOST_BIN_DIR: ${{ needs.lint.outputs.openwrt_host_bin_dir }}
+      OPENWRT_CONFIG_FILE: ${{ needs.lint.outputs.openwrt_config_file }}
+      OPENWRT_LOGS_DIR: ${{ needs.lint.outputs.openwrt_logs_dir }}
 
     steps:
       - name: 2.1 Checkout
@@ -355,8 +384,8 @@ jobs:
           gzip -t "$BITSTREAM_DIR/$BITSTREAM_FILE"
           # `|| true`: head закрывает поток раньше gzip, а GitHub включает pipefail
           magic="$(gzip -dc "$BITSTREAM_DIR/$BITSTREAM_FILE" 2>/dev/null | head -c 4 | od -An -tx1 | tr -d ' \n' || true)"
-          if [ "$magic" != "00090ff0" ]; then
-            echo "ERROR: bitstream magic $magic, expected 00090ff0" >&2
+          if [ "$magic" != "$BITSTREAM_MAGIC" ]; then
+            echo "ERROR: bitstream magic $magic, expected $BITSTREAM_MAGIC" >&2
             exit 1
           fi
           echo "input artifacts verified"
@@ -376,7 +405,7 @@ jobs:
           gh_retry git clone --depth 1 -b "${{ steps.tag.outputs.value }}" \
             "$OPENWRT_REPO" "$OPENWRT_DIR"
 
-      - name: 2.11 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER || 'mainline' }}
+      - name: 2.11 Apply patches and configure · ${{ inputs.bootloader || vars.DEFAULT_BOOTLOADER }}
         env:
           BOOTLOADER: ${{ inputs.bootloader || env.DEFAULT_BOOTLOADER }}
         run: bash scripts/apply.sh "./$OPENWRT_DIR"
@@ -485,7 +514,7 @@ jobs:
                     #    создаёт rootfs-каталог, без которого mksquashfs падает
                     #    с «Cannot stat root-zynq». Порядок обязателен.
                     make -j"$JOBS" tools/install toolchain/install >> "$GITHUB_WORKSPACE/retry.log" 2>&1 || true
-                    ls -l "$OPENWRT_DIR/staging_dir/host/bin/apk" 2>&1 || true
+                    ls -l "$OPENWRT_DIR/$OPENWRT_HOST_BIN_DIR/apk" 2>&1 || true
                     retry_target package/install target/install
                   else
                     echo "deterministic compile error, install steps skipped"
@@ -584,7 +613,7 @@ jobs:
               echo "component_src   : $(sed -n 's/^source: //p' "$COMPONENT_REF_FILE")"
             fi
             echo
-            echo "config_sha256   : $(sha256sum "$OPENWRT_DIR/.config" 2>/dev/null | cut -d' ' -f1)"
+            echo "config_sha256   : $(sha256sum "$OPENWRT_DIR/$OPENWRT_CONFIG_FILE" 2>/dev/null | cut -d' ' -f1)"
             for f in "$OPENWRT_DIR"/bin/targets/"$TARGET"/"$SUBTARGET"/*.img.gz; do
               [ -f "$f" ] || continue
               echo "image           : $(basename "$f") $(wc -c < "$f") bytes"
@@ -645,14 +674,14 @@ jobs:
           tail -n 80 "$GITHUB_WORKSPACE/build.log" 2>/dev/null || echo "build.log is missing"
           cd "$OPENWRT_DIR" || exit 0
           found=0
-          for f in $(grep -rlE "Error [0-9]|error:" logs/ 2>/dev/null | head -5); do
+          for f in $(grep -rlE "Error [0-9]|error:" "$OPENWRT_LOGS_DIR"/ 2>/dev/null | head -5); do
             found=1
             echo "===== $f ====="
             tail -60 "$f"
           done
           if [ "$found" = "0" ]; then
             echo "no error logs found; file list:"
-            find logs -name '*.txt' -size +0 2>/dev/null | head -20
+            find "$OPENWRT_LOGS_DIR" -name '*.txt' -size +0 2>/dev/null | head -20
           fi
 
       - name: 2.22 Upload image
@@ -664,7 +693,7 @@ jobs:
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.img.gz
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/*.manifest
             ${{ env.OPENWRT_DIR }}/bin/targets/${{ env.TARGET }}/${{ env.SUBTARGET }}/profiles.json
-            ${{ env.OPENWRT_DIR }}/.config
+            ${{ env.OPENWRT_DIR }}/${{ env.OPENWRT_CONFIG_FILE }}
             ${{ env.COMPONENT_REF_FILE }}
           if-no-files-found: error
           # Артефакт прогона-источника релиза и последней успешной сборки —
@@ -687,8 +716,8 @@ jobs:
             retry.log
             build-info.txt
             patch-status.txt
-            ${{ env.OPENWRT_DIR }}/.config
-            ${{ env.OPENWRT_DIR }}/logs/
+            ${{ env.OPENWRT_DIR }}/${{ env.OPENWRT_CONFIG_FILE }}
+            ${{ env.OPENWRT_DIR }}/${{ env.OPENWRT_LOGS_DIR }}/
           if-no-files-found: ignore
           # Диагностический отчёт — 7 дней (RT-004, T10).
           retention-days: 7
@@ -792,6 +821,7 @@ jobs:
       ARTIFACT_PATTERN: ${{ needs.lint.outputs.artifact_prefix }}-*
       ARTIFACT_PREFIX: ${{ needs.lint.outputs.artifact_prefix }}
       DEFAULT_BOOTLOADER: ${{ needs.lint.outputs.default_bootloader }}
+      CHANGELOG_FILE: ${{ needs.lint.outputs.changelog_file }}
 
     steps:
       - name: 4.1 Checkout
@@ -914,8 +944,8 @@ jobs:
           TAG_SHA: ${{ steps.tag.outputs.sha }}
           RUN_ID: ${{ steps.run.outputs.run_id }}
         run: |
-          if [ ! -f CHANGELOG.md ]; then
-            echo "ERROR: CHANGELOG.md is missing; the release notes come from it (RN-004)." >&2
+          if [ ! -f "$CHANGELOG_FILE" ]; then
+            echo "ERROR: $CHANGELOG_FILE is missing; the release notes come from it (RN-004)." >&2
             exit 1
           fi
           # Раздел версии — от строки «## <тег>» до следующего заголовка второго уровня.
@@ -929,9 +959,9 @@ jobs:
             }
             inside && /^## / { exit }
             inside { print }
-          ' CHANGELOG.md > notes-body.md
+          ' "$CHANGELOG_FILE" > notes-body.md
           if [ ! -s notes-body.md ]; then
-            echo "ERROR: CHANGELOG.md has no section for $TAG (RN-004)." >&2
+            echo "ERROR: $CHANGELOG_FILE has no section for $TAG (RN-004)." >&2
             exit 1
           fi
           short="${TAG_SHA:0:7}"

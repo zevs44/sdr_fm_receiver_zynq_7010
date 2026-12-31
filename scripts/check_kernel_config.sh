@@ -22,7 +22,7 @@ project_env_load
 
 OWRT="${1:-$HERE/$OPENWRT_DIR}"
 
-CONF="$(find "$OWRT/build_dir" -type f -path '*/linux-*/linux-*/.config' 2>/dev/null \
+CONF="$(find "$OWRT/$OPENWRT_BUILD_DIR" -type f -path "$OWRT/$OPENWRT_BUILD_DIR/$KERNEL_FINAL_CONFIG_GLOB" 2>/dev/null \
   | sort -V | tail -1 || true)"
 
 if [ -z "$CONF" ]; then

@@ -120,15 +120,16 @@ else
   bad "expected two partitions, found ${#PARTS[@]}"
 fi
 
-fat_off=""
-rootfs_off=""
+fat_off="$(bash "$HERE/scripts/partitions.sh" fat-offset "$IMG" || true)"
+rootfs_off="$(bash "$HERE/scripts/partitions.sh" root-offset "$IMG" || true)"
+fat_bytes=0
+rootfs_bytes=0
 for p in "${PARTS[@]:-}"; do
-  read -r start size type <<< "$p"
+  read -r start size _ <<< "$p"
   bytes=$((size * 512))
-  case "$type" in
-    b | c | e | 0b | 0c | 0e | ef) fat_off=$((start * 512)); fat_bytes=$bytes ;;
-    83) rootfs_off=$((start * 512)); rootfs_bytes=$bytes ;;
-  esac
+  off=$((start * 512))
+  if [ -n "$fat_off" ] && [ "$off" -eq "$fat_off" ]; then fat_bytes=$bytes; fi
+  if [ -n "$rootfs_off" ] && [ "$off" -eq "$rootfs_off" ]; then rootfs_bytes=$bytes; fi
 done
 
 if [ -n "$fat_off" ]; then
@@ -215,26 +216,33 @@ if [ -n "$fat_off" ]; then
     done
   fi
 
-  # uEnv.txt: команда загрузки битстрима и ядра
+  # uEnv.txt: строки должны совпасть со справочником [uenv_contains] и не
+  # содержать запрещённых [uenv_forbidden] (configs/image_expectations.txt).
   UENV_NAME="$(basename "$UENV_FILE")"
-  if mtype -i "$FAT" "::$UENV_NAME" > "$TMP/uEnv.txt" 2>/dev/null; then
-    if grep -q "fpga loadb" "$TMP/uEnv.txt"; then
-      ok "$UENV_NAME contains 'fpga loadb'"
-    else
-      bad "$UENV_NAME has no 'fpga loadb' — PL will not load"
-    fi
-    if grep -q "$FIT_FILE" "$TMP/uEnv.txt"; then
+  if mtype -i "$FAT" "::$UENV_NAME" > "$TMP/$UENV_NAME" 2>/dev/null; then
+    while IFS= read -r needle; do
+      [ -n "$needle" ] || continue
+      if grep -qF -- "$needle" "$TMP/$UENV_NAME"; then
+        ok "$UENV_NAME contains '$needle'"
+      else
+        bad "$UENV_NAME has no '$needle'"
+      fi
+    done < <(manifest_section "$MANIFEST" uenv_contains)
+    while IFS= read -r needle; do
+      [ -n "$needle" ] || continue
+      if grep -qF -- "$needle" "$TMP/$UENV_NAME"; then
+        bad "$UENV_NAME contains forbidden '$needle'"
+      else
+        ok "$UENV_NAME has no '$needle'"
+      fi
+    done < <(manifest_section "$MANIFEST" uenv_forbidden)
+    if grep -qF -- "$FIT_FILE" "$TMP/$UENV_NAME"; then
       ok "$UENV_NAME loads $FIT_FILE"
     else
       bad "$UENV_NAME does not load $FIT_FILE"
     fi
-    if grep -q "earlyprintk" "$TMP/uEnv.txt"; then
-      bad "$UENV_NAME contains earlyprintk — the kernel will report an unknown parameter"
-    else
-      ok "$UENV_NAME has no extra earlyprintk"
-    fi
     if [ -f "$HERE/$UENV_FILE" ] &&
-       [ "$(sha256sum < "$TMP/uEnv.txt" | cut -d' ' -f1)" = "$(sha256sum < "$HERE/$UENV_FILE" | cut -d' ' -f1)" ]; then
+       [ "$(sha256sum < "$TMP/$UENV_NAME" | cut -d' ' -f1)" = "$(sha256sum < "$HERE/$UENV_FILE" | cut -d' ' -f1)" ]; then
       ok "$UENV_NAME matches $UENV_FILE"
     else
       bad "$UENV_NAME in the image differs from $UENV_FILE"
@@ -254,10 +262,10 @@ if [ -n "$fat_off" ]; then
     # `|| true` обязателен: head закрывает поток раньше, gzip получает SIGPIPE,
     # а с `set -o pipefail` это уронило бы скрипт на ровном месте
     magic="$(gzip -dc "$TMP/$BITSTREAM_FILE" 2>/dev/null | head -c 4 | od -An -tx1 | tr -d ' \n' || true)"
-    if [ "$magic" = "00090ff0" ]; then
-      ok "bitstream magic 00 09 0f f0"
+    if [ "$magic" = "$BITSTREAM_MAGIC" ]; then
+      ok "bitstream magic $BITSTREAM_MAGIC"
     else
-      bad "bitstream magic is wrong: $magic"
+      bad "bitstream magic is wrong: $magic (expected $BITSTREAM_MAGIC)"
     fi
   elif [ "${ALLOW_MISSING_BITSTREAM:-0}" != "1" ]; then
     bad "$BITSTREAM_FILE cannot be extracted from FAT"
@@ -278,7 +286,7 @@ if [ -n "$fat_off" ]; then
     if command -v dumpimage >/dev/null 2>&1 && command -v dtc >/dev/null 2>&1; then
       # Индекс DTB берём по типу, а не по номеру: порядок образов в FIT
       # может измениться.
-      didx="$(bash "$HERE/scripts/fit.sh" index "$TMP/$FIT_FILE" "Flat Device Tree")"
+      didx="$(bash "$HERE/scripts/fit.sh" index "$TMP/$FIT_FILE" "$FIT_TYPE_DTB")"
       [ -n "$didx" ] || didx=1
       if dumpimage -T flat_dt -p "$didx" -o "$TMP/board.dtb" "$TMP/$FIT_FILE" >/dev/null 2>&1 &&
          dtc -I dtb -O dts "$TMP/board.dtb" > "$TMP/board.dts" 2>/dev/null; then

@@ -5,6 +5,7 @@
 # Использование:
 #   bash scripts/partitions.sh list <образ>         # строки: начало размер тип
 #   bash scripts/partitions.sh fat-offset <образ>   # смещение FAT в байтах
+#   bash scripts/partitions.sh fat-index <образ>    # номер раздела FAT
 #   bash scripts/partitions.sh root-offset <образ>  # смещение rootfs в байтах
 #   bash scripts/partitions.sh root-index <образ>   # номер раздела rootfs
 #
@@ -23,7 +24,7 @@ FAT_TYPES='^(b|c|e|0b|0c|0e|ef)$'
 ROOT_TYPE='83'
 
 usage() {
-  echo "usage: partitions.sh list|fat-offset|root-offset|root-index <image>" >&2
+  echo "usage: partitions.sh list|fat-offset|fat-index|root-offset|root-index <image>" >&2
   exit 2
 }
 
@@ -45,6 +46,9 @@ case "$CMD" in
     ;;
   fat-offset)
     parts | awk -v re="$FAT_TYPES" '$3 ~ re { print $1 * 512; exit }'
+    ;;
+  fat-index)
+    parts | awk -v re="$FAT_TYPES" '$3 ~ re { print NR; exit }'
     ;;
   root-offset)
     parts | awk -v t="$ROOT_TYPE" '$3 == t { print $1 * 512; exit }'

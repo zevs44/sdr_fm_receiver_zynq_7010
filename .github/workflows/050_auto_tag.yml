@@ -32,12 +32,8 @@ concurrency:
 
 env:
   AUTO_TAG_LOG: ${{ github.workspace }}/auto-tag.log
-  # Вариант по умолчанию: репозиторная переменная, как в 010_build (WF-007).
-  DEFAULT_BOOTLOADER: ${{ vars.DEFAULT_BOOTLOADER || 'mainline' }}
   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   BUILD_WORKFLOW: 010_build.yml
-  # fallback: configs/project.env (BL-041)
-  ARTIFACT_PREFIX: sdcard
 
 jobs:
   tag:
@@ -46,7 +42,15 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: 21.1 Resolve build run
+      - name: 21.1 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: 21.2 Load project constants
+        run: bash scripts/project_env.sh --github-env
+
+      - name: 21.3 Resolve build run
         id: run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,22 +62,7 @@ jobs:
           WR_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_ID: ${{ github.event.workflow_run.id }}
         run: |
-          gh_retry() {
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              err="$(mktemp)"
-              if "$@" 2>"$err"; then rm -f "$err"; return 0; fi
-              if ! grep -Eq "no route to host|Could not resolve host|Couldn't connect|Connection (refused|reset)|timed out|Temporary failure in name resolution|HTTP 5[0-9][0-9]|HTTP 429|rate limit" "$err"; then
-                cat "$err" >&2; rm -f "$err"; return 1
-              fi
-              cat "$err" >&2; rm -f "$err"
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: gh failed after 3 attempts (WF-026): $*" >&2
-                return 1
-              fi
-              echo "retry $attempt/3" >&2; sleep 2; attempt=$(( attempt + 1 ))
-            done
-          }
+          . scripts/lib/retry.sh
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
           if [ "$EVENT" = "workflow_run" ]; then
             # Публикуется только сборка, запущенная пушем в main.
@@ -103,9 +92,9 @@ jobs:
             fi
           fi
           names="$(gh_retry gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" -q '.artifacts[].name' 2>/dev/null || true)"
-          # Тег ставится только на сборку варианта по умолчанию (mainline).
+          # Тег ставится только на сборку варианта по умолчанию.
           # Ручная проверка другого варианта релизом не становится (RL-006, RL-007).
-          if ! printf '%s\n' "$names" | grep -q "^${ARTIFACT_PREFIX}-${DEFAULT_BOOTLOADER}-"; then
+          if ! printf '%s\n' "$names" | grep -q "^${ARTIFACT_PREFIX}-${BOOTLOADER_DEFAULT}-"; then
             if printf '%s\n' "$names" | grep -q "^${ARTIFACT_PREFIX}-"; then
               echo "skip: the run built a non-default bootloader variant"
               echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -121,14 +110,13 @@ jobs:
             echo "head_sha=${sha:0:7}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: 21.2 Checkout the built commit
+      - name: 21.4 Checkout the built commit
         if: steps.run.outputs.skip != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ steps.run.outputs.sha }}
-          fetch-depth: 0
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+        run: git checkout --detach "$SHA"
 
-      - name: 21.3 Read the version and check the tag
+      - name: 21.5 Read the version and check the tag
         id: version
         if: steps.run.outputs.skip != 'true'
         env:
@@ -136,9 +124,9 @@ jobs:
         run: |
           . scripts/lib/retry.sh
           exec > >(tee -a "$AUTO_TAG_LOG") 2>&1
-          version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' CHANGELOG.md)"
+          version="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ {print $2; exit}' "$CHANGELOG_FILE")"
           if [ -z "$version" ]; then
-            echo "ERROR: CHANGELOG.md has no '## vX.Y.Z' section" >&2
+            echo "ERROR: $CHANGELOG_FILE has no '## vX.Y.Z' section" >&2
             exit 1
           fi
           gh_retry git fetch --tags --force
@@ -185,7 +173,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: 21.4 Set up tag signing
+      - name: 21.6 Set up tag signing
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         env:
           TAG_SIGNING_KEY: ${{ secrets.TAG_SIGNING_KEY }}
@@ -205,12 +193,12 @@ jobs:
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$TAG_SIGNING_KEY" > "$HOME/.ssh/tag_signing_key"
           chmod 600 "$HOME/.ssh/tag_signing_key"
-          git config user.name "zevs44"
-          git config user.email "54039751+zevs44@users.noreply.github.com"
+          git config user.name "$GIT_USER_NAME"
+          git config user.email "$GIT_USER_EMAIL"
           git config gpg.format ssh
           git config user.signingkey "$HOME/.ssh/tag_signing_key"
 
-      - name: 21.5 Create the signed tag
+      - name: 21.7 Create the signed tag
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -249,7 +237,7 @@ jobs:
             echo "Подписанный тег \`$VERSION\` поставлен на \`$SHA\`; запускается прогон публикации."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 21.6 Start the release run
+      - name: 21.8 Start the release run
         if: steps.run.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -260,7 +248,7 @@ jobs:
           gh_retry gh workflow run "$BUILD_WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f tag="$VERSION"
           echo "release run started for $VERSION"
 
-      - name: 21.7 Upload log
+      - name: 21.9 Upload log
         id: upload_log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -272,7 +260,7 @@ jobs:
           # Диагностический отчёт — 7 дней (RT-004, T10).
           retention-days: 7
 
-      - name: 21.8 Artifact quota boundary
+      - name: 21.10 Artifact quota boundary
         if: always() && steps.upload_log.outcome == 'failure'
         run: |
           echo "SKIP: artifact storage quota" >> "$GITHUB_STEP_SUMMARY"

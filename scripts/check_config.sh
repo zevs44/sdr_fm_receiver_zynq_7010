@@ -4,7 +4,7 @@
 #
 # Использование:
 #   bash scripts/check_config.sh <каталог-openwrt> [запрошенный-конфиг]
-#   по умолчанию запрошенный конфиг — configs/zynq_antminer_s9.config
+#   по умолчанию запрошенный конфиг — BUILD_CONFIG из configs/project.env
 #
 # Зачем: `make defconfig` молча выбрасывает символы, которые не разрешились
 # (неизвестное имя, невыполнимая зависимость, отсутствующий пакет). В итоге
@@ -29,7 +29,7 @@ project_env_load
 
 OWRT="${1:-$HERE/$OPENWRT_DIR}"
 REQ="${2:-$(project_config_path)}"
-CONF="$OWRT/.config"
+CONF="$OWRT/$OPENWRT_CONFIG_FILE"
 
 if [ ! -f "$CONF" ]; then
   echo "ERROR: $CONF is missing — run scripts/apply.sh first" >&2
@@ -120,10 +120,10 @@ TARGET="$(project_target_from "$REQ")"
 if [ -z "$TARGET" ]; then
   TARGET="$(project_target)"
 fi
-KCONF="$(find "$OWRT/target/linux/$TARGET" -maxdepth 1 -name "${KERNEL_CONFIG_GLOB:?KERNEL_CONFIG_GLOB is not set}" 2>/dev/null | sort -V | tail -1 || true)"
+KCONF="$(find "$OWRT/$OPENWRT_TARGET_LINUX_DIR/$TARGET" -maxdepth 1 -name "${KERNEL_CONFIG_GLOB:?KERNEL_CONFIG_GLOB is not set}" 2>/dev/null | sort -V | tail -1 || true)"
 if [ -z "$KCONF" ]; then
   echo
-  echo "ERROR: no config-<version> in target/linux/$TARGET — target not found or patches did not apply." >&2
+  echo "ERROR: no config-<version> in $OPENWRT_TARGET_LINUX_DIR/$TARGET — target not found or patches did not apply." >&2
   fail=$((fail + 1))
 else
   echo

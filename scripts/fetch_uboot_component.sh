@@ -145,7 +145,7 @@ if ! (cd "$WORK" && sha256sum -c "$asset.sha256" >/dev/null); then
   exit 1
 fi
 
-for key in component source version commit variant identity; do
+for key in ${COMPONENT_REF_FIELDS:?COMPONENT_REF_FIELDS is not set}; do
   if ! grep -q "^${key}: " "$WORK/$COMPONENT_REF_FILE"; then
     echo "ERROR: component $COMPONENT version $VERSION: $COMPONENT_REF_FILE has no '$key' field" >&2
     exit 1

@@ -101,10 +101,16 @@ mkdir -p "$OWRT/$FAT_STAGING_DIR"
 # shellcheck disable=SC2086
 for f in $FILES; do
   if [ ! -f "$BL_DIR/$f" ]; then
-    if [ "$f" = "uboot.bin" ] && [ "${NAND_INSTALL:-yes}" = "no" ]; then
-      echo "   bootloader ($BOOTLOADER): $f is not shipped (NAND_INSTALL=no)"
-      continue
-    fi
+    # Файлы, которые вариант поставляет только для установки в NAND, можно не
+    # класть в образ при NAND_INSTALL=no (список — NAND_ONLY_FILES в variant.env).
+    case " ${NAND_ONLY_FILES:-} " in
+      *" $f "*)
+        if [ "${NAND_INSTALL:-yes}" = "no" ]; then
+          echo "   bootloader ($BOOTLOADER): $f is not shipped (NAND_INSTALL=no)"
+          continue
+        fi
+        ;;
+    esac
     echo "ERROR: bootloader/$BOOTLOADER/$f is missing" >&2
     exit 1
   fi
@@ -156,65 +162,91 @@ done
 
 echo "== 3. author feeds =="
 cd "$OWRT"
-if [ ! -f feeds.conf.default ]; then
-  echo "   ERROR: feeds.conf.default is missing — the OpenWrt tree is incomplete." >&2
+FEEDS_CONF="$OWRT/$OPENWRT_FEEDS_CONF"
+FEEDS_OVERRIDE="${FEEDS_CONF%.default}"
+if [ ! -f "$FEEDS_CONF" ]; then
+  echo "   ERROR: $OPENWRT_FEEDS_CONF is missing — the OpenWrt tree is incomplete." >&2
   echo "   Do not create it by hand: official feeds would be lost." >&2
   exit 1
 fi
-if [ -f feeds.conf ]; then
-  echo "   WARNING: feeds.conf exists; it takes precedence over feeds.conf.default." >&2
-  echo "   Add 'src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR' to feeds.conf manually if the build needs it." >&2
+if [ -f "$FEEDS_OVERRIDE" ]; then
+  echo "   WARNING: ${FEEDS_OVERRIDE##*/} exists; it takes precedence over $OPENWRT_FEEDS_CONF." >&2
+  echo "   Add 'src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR' to ${FEEDS_OVERRIDE##*/} manually if the build needs it." >&2
 fi
-if ! grep -q "^src-link $FEED_NAME " feeds.conf.default 2>/dev/null; then
-  echo "src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR" >> feeds.conf.default
+if ! grep -q "^src-link $FEED_NAME " "$FEEDS_CONF" 2>/dev/null; then
+  echo "src-link $FEED_NAME $HERE/$FEEDS_PACKAGES_DIR" >> "$FEEDS_CONF"
   echo "   src-link $FEED_NAME -> $HERE/$FEEDS_PACKAGES_DIR added"
 else
   echo "   src-link $FEED_NAME is already configured"
 fi
-./scripts/feeds update -a
+"./$OPENWRT_FEEDS_SCRIPT" update -a
 # Ставим ВСЕ фиды, а не только antminer: `feeds install -p antminer` подтягивает
 # лишь зависимости пакетов автора, и тогда LuCI-тема, luci-ssl, i2c-tools и другие
 # «необязательные» пакеты из официальных фидов остаются невидимыми для defconfig
 # и молча выпадают из конфига.
-./scripts/feeds install -a
+"./$OPENWRT_FEEDS_SCRIPT" install -a
 
-echo "== 3b. /etc/init.d/mpd conflict =="
-# mpd-full и luci-app-mympd оба ставят /etc/init.d/mpd. opkg (OpenWrt 24.10,
-# на которой собирает автор) ограничивается предупреждением и оставляет файл
-# последнего установленного пакета; apk (25.12) считает это ошибкой установки
-# и валит package/install: «trying to overwrite etc/init.d/mpd owned by
-# mpd-full». Авторитетный скрипт — из luci-app-mympd: он создаёт пользователя,
-# каталоги и mpd.conf при каждом старте, а не только в postinst. Поэтому
-# убираем установку файла из mpd-full. Если строка исчезнет в новой версии
-# фида — падаем громко, а не собираем образ с двумя владельцами одного пути.
-mpd_mk="$OWRT/$MPD_MAKEFILE"
-MPD_MARKER='mpd — см. scripts/apply.sh'
-MPD_INSTALL_LINE='INSTALL_BIN) ./files/mpd.init'
-if [ ! -f "$mpd_mk" ]; then
-  echo "   ERROR: $mpd_mk is missing — the packages feed is not installed" >&2
+echo "== 3c. upstream fixes =="
+# Конфликты с исходным репозиторием OpenWrt — данные, а не код:
+# configs/upstream_fixes.txt (UPSTREAM_FIXES_CONFIG). Формат описан в файле.
+FIXES="$HERE/${UPSTREAM_FIXES_CONFIG:?UPSTREAM_FIXES_CONFIG is not set}"
+if [ ! -f "$FIXES" ]; then
+  echo "   ERROR: $UPSTREAM_FIXES_CONFIG is missing" >&2
   exit 1
 fi
-if grep -q "$MPD_MARKER" "$mpd_mk"; then
-  echo "   ok  mpd-full is already patched"
-elif [ "$(grep -cF "$MPD_INSTALL_LINE" "$mpd_mk" || true)" -ne 1 ]; then
-  echo "   ERROR: exactly one mpd.init install line was not found in $mpd_mk" >&2
-  echo "   The mpd package may have been updated — check manually." >&2
-  exit 1
-else
-  # shellcheck disable=SC2016  # sed script: \1 и \$(...) — литералы для sed, не для shell
-  sed -i 's|^\([[:space:]]*\)\$(INSTALL_BIN) \./files/mpd\.init \$(1)/etc/init\.d/mpd|\1# /etc/init.d/mpd ставит luci-app-mympd — см. scripts/apply.sh|' "$mpd_mk"
-  if grep -qF "$MPD_INSTALL_LINE" "$mpd_mk"; then
-    echo "   ERROR: failed to remove the mpd.init install line" >&2
+# Записи читаются построчно: kind|path|marker|needle|replacement. Пустые
+# строки и комментарии пропускаются. Правка идемпотентна по метке marker;
+# если исходная строка исчезла в новой версии исходного репозитория, скрипт
+# завершается ошибкой, а не собирает образ с неполной правкой.
+while IFS='|' read -r fix_kind fix_rel fix_marker fix_needle fix_replacement; do
+  case "$fix_kind" in
+    '' | '#'*) continue ;;
+  esac
+  fix_file="$OWRT/$fix_rel"
+  if [ ! -f "$fix_file" ]; then
+    echo "   ERROR: $fix_rel is missing — the upstream tree has changed" >&2
     exit 1
   fi
-  echo "   ok  mpd-full no longer installs /etc/init.d/mpd"
-fi
+  if grep -qF -- "$fix_marker" "$fix_file"; then
+    echo "   ok  $fix_rel is already patched"
+    continue
+  fi
+  case "$fix_kind" in
+    replace_line)
+      count="$(grep -cF -- "$fix_needle" "$fix_file" || true)"
+      if [ "$count" -ne 1 ]; then
+        echo "   ERROR: expected exactly one line with '$fix_needle' in $fix_rel, found $count" >&2
+        echo "   The upstream file may have changed — update $UPSTREAM_FIXES_CONFIG." >&2
+        exit 1
+      fi
+      tmp_fix="$fix_file.tmp.$$"
+      awk -v needle="$fix_needle" -v repl="$fix_replacement" '
+        index($0, needle) {
+          match($0, /^[[:space:]]*/)
+          print substr($0, 1, RLENGTH) repl
+          next
+        }
+        { print }
+      ' "$fix_file" > "$tmp_fix"
+      mv "$tmp_fix" "$fix_file"
+      if grep -qF -- "$fix_needle" "$fix_file"; then
+        echo "   ERROR: failed to replace the line in $fix_rel" >&2
+        exit 1
+      fi
+      echo "   ok  $fix_rel: applied ($fix_kind)"
+      ;;
+    *)
+      echo "   ERROR: unknown upstream fix kind '$fix_kind' in $UPSTREAM_FIXES_CONFIG" >&2
+      exit 1
+      ;;
+  esac
+done < "$FIXES"
 
 echo "== 4. configuration =="
-cp "$CFG" .config
+cp "$CFG" "$OWRT/$OPENWRT_CONFIG_FILE"
 make defconfig
 
 echo
 echo "Done. Next:"
 echo "  cd $OWRT && make -j\$(nproc) download && make -j\$(nproc) world"
-echo "Result: $OWRT/bin/targets/${TARGET:-<target>}/${SUBTARGET:-<subtarget>}/"
+echo "Result: $OWRT/$OPENWRT_BIN_TARGETS_DIR/${TARGET:-<target>}/${SUBTARGET:-<subtarget>}/"

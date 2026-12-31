@@ -6,6 +6,8 @@
 PROJECT_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${PROJECT_ROOT:=$(cd "$PROJECT_LIB_DIR/../.." && pwd)}"
 PROJECT_ENV_FILE="${PROJECT_ENV_FILE:-$PROJECT_ROOT/configs/project.env}"
+# Ключи, прочитанные из configs/project.env последним вызовом project_env_load.
+PROJECT_ENV_KEYS=()
 
 # Загружает configs/project.env. Значение, уже заданное в окружении, не
 # перезаписывается: так вызов и тест переопределяют константу без правки файла.
@@ -14,6 +16,7 @@ project_env_load() {
     echo "ERROR: project constants file is missing: $PROJECT_ENV_FILE" >&2
     return 1
   fi
+  PROJECT_ENV_KEYS=()
   local line key value
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
@@ -32,14 +35,23 @@ project_env_load() {
     case "$value" in
       *\") value="${value%\"}" ;;
     esac
+    PROJECT_ENV_KEYS+=("$key")
     if [ -z "${!key:-}" ]; then
       export "$key=$value"
     fi
   done < "$PROJECT_ENV_FILE"
 }
 
+# Абсолютный путь к файлу конфигурации сборки (BUILD_CONFIG из project.env).
 project_config_path() {
-  printf '%s/%s\n' "$PROJECT_ROOT" "${BUILD_CONFIG:-configs/zynq_antminer_s9.config}"
+  if [ -z "${BUILD_CONFIG:-}" ]; then
+    echo "ERROR: BUILD_CONFIG is not set (configs/project.env)" >&2
+    return 1
+  fi
+  case "$BUILD_CONFIG" in
+    /*) printf '%s\n' "$BUILD_CONFIG" ;;
+    *) printf '%s/%s\n' "$PROJECT_ROOT" "$BUILD_CONFIG" ;;
+  esac
 }
 
 # Цель OpenWrt из запрошенного конфига: CONFIG_TARGET_<цель>=y.
@@ -84,4 +96,23 @@ bootloader_value() {
     . "$dir/variant.env"
     eval "printf '%s\n' \"\${$key:-}\""
   )
+}
+
+# Значение ключа из конфига Компонента (COMPONENT_CONFIG, KEY=VALUE):
+# component_value <ключ>.
+component_value() {
+  local key="$1" file="${COMPONENT_CONFIG:-}"
+  if [ -z "$file" ]; then
+    echo "ERROR: COMPONENT_CONFIG is not set (configs/project.env)" >&2
+    return 1
+  fi
+  case "$file" in
+    /*) ;;
+    *) file="$PROJECT_ROOT/$file" ;;
+  esac
+  if [ ! -f "$file" ]; then
+    echo "ERROR: component config is missing: $file" >&2
+    return 1
+  fi
+  sed -n "s/^${key}=//p" "$file" | head -1
 }
