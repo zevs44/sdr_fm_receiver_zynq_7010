@@ -379,8 +379,14 @@ EXTRA_DEPENDS := kernel (=$(LINUX_VERSION)~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE))
 | Параллельность make | `configs/project.env` → `DEFAULT_JOBS` | `4` (не больше `nproc`) | при OOM — снижать; при большом раннере — поднимать |
 | Репозиторий для слежения | `configs/project.env` → `OPENWRT_REPO_URL`, `OPENWRT_UPSTREAM_SLUG`, `OPENWRT_UPSTREAM_NAME`; читает `scripts/watch_upstream.js` | `openwrt/openwrt` | при переходе на форк |
 | Файл версии | `configs/project.env` → `OPENWRT_VERSION_FILE` | `.openwrt-version` | почти никогда |
+| Раскладка дерева OpenWrt | `configs/project.env` → `OPENWRT_TARGET_LINUX_DIR`, `OPENWRT_BIN_TARGETS_DIR`, `OPENWRT_BUILD_DIR`, `OPENWRT_PACKAGE_INDEX`, `OPENWRT_FEEDS_CONF`, `OPENWRT_FEEDS_SCRIPT`, `OPENWRT_HOST_BIN_DIR`, `OPENWRT_CONFIG_FILE`, `OPENWRT_LOGS_DIR`, `KERNEL_FINAL_CONFIG_GLOB` | `target/linux`, `bin/targets`, … | при изменении раскладки исходного репозитория |
+| Конфликты с исходным репозиторием | `configs/upstream_fixes.txt` → `UPSTREAM_FIXES_CONFIG` (шаг `3c` `apply.sh`) | `replace_line` для `mpd.init` | при смене версии фида или нового конфликта |
+| Ожидания образа | `configs/image_expectations.txt` (секции `[fat_extra]`, `[fit_contains]`, `[dtb_*]`, `[uenv_contains]`, `[uenv_forbidden]`, `[rootfs_*]`, `[qemu_*]`) | состав образа | при смене состава образа |
+| Идентичность git | `configs/project.env` → `GIT_USER_NAME`, `GIT_USER_EMAIL` | `zevs44`, noreply | при смене владельца |
+| Контракт Компонента | `configs/project.env` → `COMPONENT_REF_FIELDS`, `UBOOT_COMPONENT_ARCHIVE_FILES`, `UBOOT_SD_FILES`, `UBOOT_NAND_FILES`; `configs/uboot_component.env` → `COMPONENT` | см. файлы | при смене контракта Компонента |
+| Вариант загрузчика по умолчанию | `configs/project.env` → `BOOTLOADER_DEFAULT` и переменная репозитория `DEFAULT_BOOTLOADER` (шаг `1.2` сверяет значения) | `mainline` | при смене варианта по умолчанию |
 | Библиотека повтора сети | `scripts/lib/retry.sh`; подключается в шагах как `. scripts/lib/retry.sh` | `scripts/lib/retry.sh` | при смене библиотеки |
-| Файлы сверки версий | `configs/project.env` → `WATCH_VERSIONS_FILE`, `WATCH_UPDATES_FILE`, `WATCH_PATCHES_FILE` | `watch_versions.txt`, `watch_updates.txt`, `watch_patches.txt` | почти никогда |
+| Файлы сверки версий | `configs/project.env` → `WATCH_VERSIONS_FILE`, `WATCH_UPDATES_FILE`, `WATCH_PATCHES_FILE`, `WATCH_REPORT_FILE` | `watch_versions.txt`, `watch_updates.txt`, `watch_patches.txt`, `watch_report.md` | почти никогда |
 | Фильтр стабильных тегов | `scripts/watch_upstream.js` (`STABLE_TAG`) | `^v[0-9]+\.[0-9]+\.[0-9]+$` | если нужны rc-сборки |
 | Цель и устройство | `configs/zynq_antminer_s9.config` | `CONFIG_TARGET_zynq*`, `..._DEVICE_bitmain_zynq-antminer-s9` | при смене платы |
 
