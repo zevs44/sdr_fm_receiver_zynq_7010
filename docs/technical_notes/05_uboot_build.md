@@ -142,7 +142,7 @@ workflow, переменная репозитория `DEFAULT_BOOTLOADER` ил�
    `fit.itb` из `kernel`, `bootm`); окружение `ENV_IS_NOWHERE`;
 6. статические контракты: размеры SPL и `u-boot.img` под разделы, `bootcmd`
    в `strings u-boot.img`, `.config`, DT `bitmain-antminer-s9`, `sha256sums`;
-7. артефакты `uboot-<вариант>-<версия>-<коммит>-sd` и `-nand` (5 дней, RT-010);
+7. артефакты `uboot-<вариант>-<версия>-<коммит>-sd` и `-nand` (хранятся 5 дней);
    публикация Компонента (шаг 1.10) создаёт релиз `uboot-mainline-<коммит>` с архивом
    пары, `sha256sums`, `uboot.version`, `uboot.commit`, `SIZE.txt` и `component-ref.txt`.
 
@@ -160,7 +160,7 @@ QEMU загрузчик не проверяет: `qemu_smoke.sh` грузит я
 После приёмки на плате пара коммитится в `bootloader/mainline/` (снимок для локальной
 сборки), а в `configs/uboot_component.env` вносятся `VERSION` (SHA-256 архива Компонента)
 и `SIZE` — по ним `010 build` скачивает пару из релиза `uboot-mainline-<коммит>`.
-Релиз Компонента — постоянная копия и источник происхождения (RT-019, RT-020).
+Релиз Компонента — постоянная копия и источник происхождения.
 
 Вариант виден явно: имя задания `02 build · <вариант>`, блок «Bootloader» в Summary
 с источником и SHA-256, имя файла `…-sdcard-<вариант>-<commit>.img.gz`, подраздел
