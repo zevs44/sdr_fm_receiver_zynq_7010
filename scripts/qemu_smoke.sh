@@ -69,18 +69,21 @@ echo "== locating the FAT partition =="
 # Номер корневого раздела не зашит: он берётся из разметки образа, чтобы
 # проверка пережила смену раскладки (root= в командной строке ядра).
 fat_off="$(bash "$HERE/scripts/partitions.sh" fat-offset "$WORK/disk.img")"
+fat_part="$(bash "$HERE/scripts/partitions.sh" fat-index "$WORK/disk.img")"
 root_part="$(bash "$HERE/scripts/partitions.sh" root-index "$WORK/disk.img")"
 if [ -z "$fat_off" ]; then
   echo "ERROR: FAT partition not found" >&2
   exit 1
 fi
 [ -n "$root_part" ] || root_part=2
-echo "   FAT at offset $fat_off, root partition #$root_part"
+[ -n "$fat_part" ] || fat_part=1
+QEMU_FAT_DEV="/dev/${QEMU_ROOT_DISK}p${fat_part}"
+echo "   FAT at offset $fat_off, FAT partition #$fat_part, root partition #$root_part"
 
 echo "== extracting $FIT_FILE =="
 export MTOOLS_SKIP_CHECK=1
-mcopy -i "$WORK/disk.img@@$fat_off" "::$FIT_FILE" "$WORK/fit.itb"
-dumpimage -l "$WORK/fit.itb"
+mcopy -i "$WORK/disk.img@@$fat_off" "::$FIT_FILE" "$WORK/$FIT_FILE"
+dumpimage -l "$WORK/$FIT_FILE"
 
 # Свежая диагностика кладётся рядом с FIT в FAT-раздел. Гостю она доступна
 # как раздел /dev/mmcblk0p1; запуск идёт через sh, права не требуются.
@@ -91,10 +94,10 @@ if [ -n "$DIAG" ]; then
 fi
 
 echo "== extracting the kernel and DTB =="
-dumpimage -l "$WORK/fit.itb" > "$WORK/fit.list"
+dumpimage -l "$WORK/$FIT_FILE" > "$WORK/fit.list"
 # Порядок образов в FIT может измениться: ищем по типу, индексы 0/1 — запасной путь.
-kidx="$(bash "$HERE/scripts/fit.sh" index "$WORK/fit.itb" "Kernel Image")"
-didx="$(bash "$HERE/scripts/fit.sh" index "$WORK/fit.itb" "Flat Device Tree")"
+kidx="$(bash "$HERE/scripts/fit.sh" index "$WORK/$FIT_FILE" "$FIT_TYPE_KERNEL")"
+didx="$(bash "$HERE/scripts/fit.sh" index "$WORK/$FIT_FILE" "$FIT_TYPE_DTB")"
 [ -n "$kidx" ] || kidx=0
 [ -n "$didx" ] || didx=1
 echo "   FIT images: kernel #$kidx, DTB #$didx"
@@ -111,8 +114,8 @@ fit_field() {
 load_addr="$(fit_field "$kidx" "Load Address")"
 [ -n "$load_addr" ] || load_addr="0x8000"
 echo "   kernel load address: $load_addr"
-dumpimage -T flat_dt -p "$kidx" -o "$WORK/kernel.gz" "$WORK/fit.itb" >/dev/null
-dumpimage -T flat_dt -p "$didx" -o "$WORK/board.dtb" "$WORK/fit.itb" >/dev/null
+dumpimage -T flat_dt -p "$kidx" -o "$WORK/kernel.gz" "$WORK/$FIT_FILE" >/dev/null
+dumpimage -T flat_dt -p "$didx" -o "$WORK/board.dtb" "$WORK/$FIT_FILE" >/dev/null
 if [ "$(head -c2 "$WORK/kernel.gz" | od -An -tx1 | tr -d ' \n')" = "1f8b" ]; then
   gunzip -c "$WORK/kernel.gz" > "$WORK/Image"
 else
@@ -177,7 +180,7 @@ timeout "$TIMEOUT" qemu-system-arm \
   -M "$QEMU_MACHINE" -m "$QEMU_MEMORY_MB" -display none -monitor none \
   -serial null -serial stdio \
   -kernel "$WORK/kernel.uImage" -dtb "$WORK/board-qemu.dtb" \
-  -append "console=ttyPS0,115200 root=/dev/mmcblk0p${root_part} rw rootwait" \
+  -append "console=$QEMU_CONSOLE root=/dev/${QEMU_ROOT_DISK}p${root_part} rw rootwait" \
   -drive "file=$WORK/disk.img,format=raw,if=sd" \
   < "$FIFO" > "$WORK/serial.log" 2>&1 &
 QPID=$!
@@ -227,7 +230,11 @@ while IFS= read -r f; do
 done < <(manifest_section "$MANIFEST" qemu_wait_absent)
 [ -n "$WAIT_EXPR" ] || WAIT_EXPR="false"
 DIAG_IN_IMAGE="$(manifest_section "$MANIFEST" qemu_diag_path | head -1)"
-[ -n "$DIAG_IN_IMAGE" ] || DIAG_IN_IMAGE="/myscripts/$FAT_DIAG"
+if [ -z "$DIAG_IN_IMAGE" ]; then
+  # Путь диагностики в образе выводится из DIAG_SCRIPT: files/myscripts/X -> /myscripts/X.
+  diag_rel="${DIAG_SCRIPT#"$ROOTFS_FILES_DIR"/}"
+  DIAG_IN_IMAGE="/${diag_rel%/*}/$FAT_DIAG"
+fi
 
 if [ "$booted" -eq 1 ]; then
   printf '\n' >&3
@@ -235,11 +242,13 @@ if [ "$booted" -eq 1 ]; then
   if [ -n "$DIAG" ]; then
     echo "== running the staged diagnostics script (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { %s; }; do i=$((i+1)); sleep 1; done; if [ -e /boot/%s ]; then sh /boot/%s --profile qemu; else mkdir -p /tmp/fat; mount -t vfat /dev/mmcblk0p1 /tmp/fat; sh /tmp/fat/%s --profile qemu; fi\n' "$WAIT_EXPR" "$FAT_DIAG" "$FAT_DIAG" "$FAT_DIAG" >&3
+    printf 'i=0; while [ $i -lt %s ] && { %s; }; do i=$((i+1)); sleep 1; done; if [ -e %s/%s ]; then sh %s/%s --profile qemu; else mkdir -p /tmp/fat; mount -t vfat %s /tmp/fat; sh /tmp/fat/%s --profile qemu; fi\n' \
+      "$QEMU_DIAG_TIMEOUT" "$WAIT_EXPR" "$QEMU_FAT_MOUNT" "$FAT_DIAG" "$QEMU_FAT_MOUNT" "$FAT_DIAG" "$QEMU_FAT_DEV" "$FAT_DIAG" >&3
   else
     echo "== running $DIAG_IN_IMAGE (qemu profile) =="
     # shellcheck disable=SC2016  # команда уходит в гостевой shell как есть
-    printf 'i=0; while [ $i -lt 180 ] && { %s; }; do i=$((i+1)); sleep 1; done; %s --profile qemu\n' "$WAIT_EXPR" "$DIAG_IN_IMAGE" >&3
+    printf 'i=0; while [ $i -lt %s ] && { %s; }; do i=$((i+1)); sleep 1; done; %s --profile qemu\n' \
+      "$QEMU_DIAG_TIMEOUT" "$WAIT_EXPR" "$DIAG_IN_IMAGE" >&3
   fi
   wait_log 'RESULT: (PASS|FAIL)' "$TIMEOUT" || true
 fi

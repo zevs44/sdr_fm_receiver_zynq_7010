@@ -28,7 +28,7 @@ project_env_load
 
 OWRT="${1:-$HERE/$OPENWRT_DIR}"
 LIST="${2:-$HERE/$REQUIRED_PACKAGES_CONFIG}"
-INFO="$OWRT/tmp/.packageinfo"
+INFO="$OWRT/$OPENWRT_PACKAGE_INDEX"
 
 if [ ! -f "$INFO" ]; then
   echo "SKIP: $INFO is missing; package presence is checked in the image manifest after the build (verify_image.sh)."

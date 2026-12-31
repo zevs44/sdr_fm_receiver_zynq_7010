@@ -35,21 +35,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Имя Компонента: workflow-выражения не читают файл, поэтому значение
+  # объявлено здесь и сверяется шагом 1.2 с configs/uboot_component.env.
   # fallback: configs/uboot_component.env (BL-041)
   COMPONENT: uboot
   COMPONENT_VARIANT: ${{ inputs.variant }}
-  # RT-010, T14: артефакт Компонента до публикации живёт 5 дней.
-  COMPONENT_RETENTION_DAYS: 5
-  # fallback: configs/project.env (BL-041)
-  UBOOT_ENV_FILE: uboot_src/config/uboot.env
-  # fallback: configs/project.env (BL-041)
-  UBOOT_OUT_DIR: uboot_src/out/bootloader
-  # fallback: configs/project.env (BL-041)
-  COMPONENT_REF_FILE: component-ref.txt
-  # fallback: configs/project.env (BL-041)
-  RELEASE_NOTES_MD: release_notes.md
-  # fallback: configs/project.env (BL-041)
-  RELEASE_NOTES_JSON: release_notes.json
 
 jobs:
   build:
@@ -67,6 +57,14 @@ jobs:
       - name: 1.2 resolve the pin
         id: pin
         run: |
+          set -euo pipefail
+          . scripts/lib/project.sh
+          project_env_load
+          config_component="$(component_value COMPONENT)"
+          if [ "$COMPONENT" != "$config_component" ]; then
+            echo "ERROR: workflow COMPONENT=$COMPONENT differs from COMPONENT=$config_component in $COMPONENT_CONFIG" >&2
+            exit 1
+          fi
           # shellcheck source=/dev/null
           . "$UBOOT_ENV_FILE"
           version="${UBOOT_VERSION_OVERRIDE:-$UBOOT_VERSION}"
@@ -77,6 +75,17 @@ jobs:
             printf 'version=%s\n' "$version"
             printf 'commit=%s\n' "$commit"
             printf 'sha=%s\n' "${GITHUB_SHA:0:7}"
+            printf 'uboot_out_dir=%s\n' "$UBOOT_OUT_DIR"
+            printf 'release_notes_md=%s\n' "$RELEASE_NOTES_MD"
+            printf 'release_notes_json=%s\n' "$RELEASE_NOTES_JSON"
+            printf 'sd_files<<EOF\n'
+            # shellcheck disable=SC2086  # список файлов через пробел из project.env
+            for f in $UBOOT_SD_FILES; do printf '%s/%s\n' "$UBOOT_OUT_DIR" "$f"; done
+            printf 'EOF\n'
+            printf 'nand_files<<EOF\n'
+            # shellcheck disable=SC2086  # список файлов через пробел из project.env
+            for f in $UBOOT_NAND_FILES; do printf '%s/%s\n' "$UBOOT_OUT_DIR" "$f"; done
+            printf 'EOF\n'
           } >> "$GITHUB_OUTPUT"
           printf 'U-Boot %s (%s), build commit %s\n' "$version" "$commit" "${GITHUB_SHA:0:7}"
 
@@ -117,13 +126,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-sd
-          path: |
-            ${{ env.UBOOT_OUT_DIR }}/boot.bin
-            ${{ env.UBOOT_OUT_DIR }}/u-boot.img
-            ${{ env.UBOOT_OUT_DIR }}/uboot.commit
-            ${{ env.UBOOT_OUT_DIR }}/uboot.version
-            ${{ env.UBOOT_OUT_DIR }}/sha256sums
-            ${{ env.UBOOT_OUT_DIR }}/SIZE.txt
+          path: ${{ steps.pin.outputs.sd_files }}
           if-no-files-found: error
           # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
@@ -132,13 +135,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uboot-${{ inputs.variant }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha }}-nand
-          path: |
-            ${{ env.UBOOT_OUT_DIR }}/boot.bin
-            ${{ env.UBOOT_OUT_DIR }}/uboot.bin
-            ${{ env.UBOOT_OUT_DIR }}/uboot.commit
-            ${{ env.UBOOT_OUT_DIR }}/uboot.version
-            ${{ env.UBOOT_OUT_DIR }}/sha256sums
-            ${{ env.UBOOT_OUT_DIR }}/SIZE.txt
+          path: ${{ steps.pin.outputs.nand_files }}
           if-no-files-found: error
           # RT-004, T14: артефакт Компонента до публикации — 5 дней.
           retention-days: 5
@@ -195,6 +192,8 @@ jobs:
           archive="build/uboot-${COMPONENT_VARIANT}-${sha7}.tar.gz"
           sum="$(sha256sum "$archive" | cut -d' ' -f1)"
           size="$(cat build/SIZE.txt)"
+          . scripts/lib/project.sh
+          project_env_load
           # shellcheck source=/dev/null
           . "$UBOOT_ENV_FILE"
           base="U-Boot \`${UBOOT_VERSION}\` (upstream commit \`${UBOOT_COMMIT}\`)"

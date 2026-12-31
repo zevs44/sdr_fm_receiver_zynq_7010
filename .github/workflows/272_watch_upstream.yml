@@ -37,22 +37,12 @@ concurrency:
   group: 272-watch-upstream
   cancel-in-progress: false
 
-env:
-  # fallback: configs/project.env (BL-041)
-  WATCH_VERSIONS_FILE: watch_versions.txt
-  # fallback: configs/project.env (BL-041)
-  WATCH_UPDATES_FILE: watch_updates.txt
-  # fallback: configs/project.env (BL-041)
-  WATCH_PATCHES_FILE: watch_patches.txt
-
 jobs:
   watch:
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 180
     env:
       GH_TOKEN: ${{ github.token }}
-      # fallback: configs/project.env (BL-041)
-      WATCH_SCRIPT: scripts/watch_upstream.js
       DRY_RUN: ${{ inputs.dry_run || 'false' }}
       BUILD_WORKFLOW: 010_build.yml
     steps:
@@ -64,12 +54,14 @@ jobs:
         run: |
           set -euo pipefail
           . scripts/lib/retry.sh
+          . scripts/lib/project.sh
+          project_env_load
           if [ ! -f "$WATCH_SCRIPT" ]; then
             echo "ERROR: watch script not found: $WATCH_SCRIPT" >&2
             exit 1
           fi
           set +e
-          node "$WATCH_SCRIPT" . > watch_report.md
+          node "$WATCH_SCRIPT" . > "$WATCH_REPORT_FILE"
           code=$?
           set -e
           summary="$(mktemp)"
@@ -88,8 +80,8 @@ jobs:
               echo "Файл $WATCH_VERSIONS_FILE не создан: скрипт не передал текущие и последние версии."
             fi
             echo
-            if [ -f watch_report.md ]; then
-              cat watch_report.md
+            if [ -f "$WATCH_REPORT_FILE" ]; then
+              cat "$WATCH_REPORT_FILE"
             fi
           } > "$summary"
           if [ "$code" -eq 0 ] || [ "$code" -eq 10 ]; then
@@ -191,6 +183,8 @@ jobs:
         run: |
           . scripts/lib/retry.sh
           set -euo pipefail
+          . scripts/lib/project.sh
+          project_env_load
           tag="$(cut -d'|' -f3 "$WATCH_UPDATES_FILE" | head -1)"
           if [ -z "$tag" ]; then
             echo "ERROR: $WATCH_UPDATES_FILE has no version" >&2
@@ -232,8 +226,8 @@ jobs:
           gh_retry git fetch origin main
           git checkout -B main origin/main
           printf '%s\n' "$tag" > "$OPENWRT_VERSION_FILE"
-          git config user.name "zevs44"
-          git config user.email "54039751+zevs44@users.noreply.github.com"
+          git config user.name "$GIT_USER_NAME"
+          git config user.email "$GIT_USER_EMAIL"
           git add "$OPENWRT_VERSION_FILE"
           if git diff --cached --quiet; then
             echo "OpenWrt version is already $tag; nothing to pin"
@@ -265,6 +259,8 @@ jobs:
         run: |
           . scripts/lib/retry.sh
           set -euo pipefail
+          . scripts/lib/project.sh
+          project_env_load
           kind="$(cut -d'|' -f1 "$WATCH_UPDATES_FILE" | head -1)"
           name="$(cut -d'|' -f2 "$WATCH_UPDATES_FILE" | head -1)"
           tag="$(cut -d'|' -f3 "$WATCH_UPDATES_FILE" | head -1)"

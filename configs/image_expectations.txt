@@ -37,6 +37,14 @@ s9:buzzer
 [dtb_contains]
 xadc
 
+# Подстроки, которые обязаны быть в uEnv.txt (файл UENV_FILE).
+[uenv_contains]
+fpga loadb
+
+# Подстроки, которых в uEnv.txt быть не должно (лишний параметр ядра).
+[uenv_forbidden]
+earlyprintk
+
 [rootfs_files]
 usr/bin/fm_radio
 usr/bin/csdr

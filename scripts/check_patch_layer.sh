@@ -35,7 +35,7 @@ if [ -z "$TARGET" ]; then
   echo "ERROR: cannot determine target from $(project_config_path)" >&2
   exit 1
 fi
-TL="$OWRT/target/linux/$TARGET"
+TL="$OWRT/$OPENWRT_TARGET_LINUX_DIR/$TARGET"
 if [ ! -d "$TL" ]; then
   echo "ERROR: target directory is missing: $TL" >&2
   exit 1
