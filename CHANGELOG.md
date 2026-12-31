@@ -62,10 +62,6 @@ microSD или из внутренней флеш-памяти NAND. Загру�
 не гарантируется: перенос настроек не поддерживается. Установка выполняется
 на чистую карту microSD.
 
-#### Артефакты
-
-<!-- release-artifacts -->
-
 #### Установка
 
 Записать образ на чистую карту microSD (Rufus, Win32 Disk Imager или `dd`) и вставить
@@ -162,10 +158,6 @@ instructions.
 Compatibility with the firmware from alexsys87/sdr_fm_receiver_zynq_7010 is not
 guaranteed: settings migration is not supported. Install to a clean microSD card.
 
-#### Artifacts
-
-<!-- release-artifacts -->
-
 #### Installation
 
 Write the image to a clean microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
@@ -222,14 +214,8 @@ microSD или из внутренней флеш-памяти NAND. Загру�
 
 #### Ключевые изменения
 
-- База образа — OpenWrt 25.12.7 вместо 25.12.6.
-- В LuCI добавлена команда «TEMP: board temperature»: температура кристалла
-  из встроенного АЦП XADC.
-- Поддержка платы Antminer S9 в OpenWrt 25.12.7: Ethernet, NAND, microSD,
-  UART и светодиоды.
-- Собственный загрузчик U-Boot 2026.10: загрузка с карты microSD и из NAND.
-- Установка системы во внутреннюю NAND с проверкой записанных секций чтением.
-- Одна диагностика платы с итогом `RESULT: PASS` или `RESULT: FAIL`.
+- База образа — OpenWrt 25.12.7.
+- Команда LuCI «TEMP: board temperature».
 
 #### Изменения
 
@@ -276,11 +262,13 @@ microSD или из внутренней флеш-памяти NAND. Загру�
   с карты и `43/0/5` из NAND, установка в NAND (37 с, запись проверена
   чтением), кнопки и их события в UART, карта, вставленная во время работы,
   температура, воспроизведение звука.
+- На реальной плате проверен образ `b3b166e` (OpenWrt 25.12.7, 25.12.2026):
+  загрузка с карты и из NAND, установка в NAND с проверкой чтением, загрузка
+  из NAND без карты, диагностика `41/0/6`, команда `TEMP: board temperature`.
 
 **Не проверено**
 
-- Образ на OpenWrt 25.12.7 на реальной плате: проверка на плате не выполнялась
-  (решение владельца 20.12.2026).
+- Образ `v1.0.2` (`4f1ddc0`) на реальной плате: проверка не выполнялась.
 - Собственный битстрим FPGA: образ использует штатный битстрим автора.
 - Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
   на устройстве ALSA.
@@ -321,13 +309,8 @@ SD card inserted while the system is running.
 
 #### Key changes
 
-- The image base is OpenWrt 25.12.7 instead of 25.12.6.
-- The LuCI command `TEMP: board temperature` shows the die temperature from the built-in XADC.
-- Antminer S9 board support in OpenWrt 25.12.7: Ethernet, NAND, microSD, UART
-  and LEDs.
-- The project's own U-Boot 2026.10: boots from a microSD card and from NAND.
-- NAND installation with read-back verification of every written section.
-- One-script board diagnostics with a `RESULT: PASS` or `RESULT: FAIL` verdict.
+- OpenWrt 25.12.7 as the new image base.
+- A new LuCI command for the die temperature.
 
 #### Changes
 
@@ -372,11 +355,15 @@ JP3 in 0. NAND installation —
   diagnostics `46/0/2` from the card and `43/0/5` from NAND, NAND installation
   (37 s, write verified by read-back), buttons and their UART events, a card
   inserted while the system runs, temperature and sound playback.
+- On the real board, image `b3b166e` (OpenWrt 25.12.7, 2026-12-25): boot from
+  the card and from NAND, NAND installation with read-back verification, boot
+  from NAND without a card, diagnostics `41/0/6`, the `TEMP: board temperature`
+  command.
 
 **Not checked**
 
-- The OpenWrt 25.12.7 image on the real board: board verification was not
-  performed (owner decision 2026-12-20).
+- The `v1.0.2` image (`4f1ddc0`) on the real board: board verification was not
+  performed.
 - The project's own FPGA bitstream: the image uses the author's stock bitstream.
 - Sound on the PCM5102 analog output: the check covers playback on the ALSA
   device only.
@@ -405,7 +392,7 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 
 Заменяет публикацию `v1.0.1` от 2026-12-05. Она изъята 2026-12-06: тег стоял
 на коммите `4d53352`, а образ был собран из `420205d`. Новый образ собран
-из коммита тега `15e47c4` и прошёл проверки заново; в образе уточнено
+из коммита тега `15e47c4`; в образе уточнено
 сообщение диагностики при загрузке с карты. Заметки переписаны: назван автор
 прошивки, уточнены разделы загрузки, диагностики и установки.
 
@@ -418,7 +405,6 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 из внутренней флеш-памяти NAND. Загрузчик U-Boot 2026.10 собран из исходников
 в этом проекте. В образ входят диагностика, установка в NAND, обработка кнопок,
 измерение температуры и поддержка SD-карты, вставленной во время работы.
-Сборку и проверку образа выполняет GitHub Actions.
 
 #### Ключевые изменения
 
@@ -482,10 +468,6 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 не гарантируется: перенос настроек не поддерживается. Это первый выпуск прошивки
 от zevs44/sdr_fm_receiver_zynq_7010. Установка выполняется на чистую карту microSD.
 
-#### Артефакты
-
-<!-- release-artifacts -->
-
 #### Установка
 
 Записать образ на чистую карту microSD (Rufus, Win32 Disk Imager или `dd`) и вставить
@@ -497,14 +479,11 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 
 **Проверено**
 
-- Сборка и проверки образа в конвейере.
 - Загрузка в эмуляторе QEMU с диагностикой: `RESULT: PASS`.
 - На реальной плате (образ `b28a4b1`): загрузка с карты и из NAND собственным
   загрузчиком, диагностика `46/0/2` с карты и `43/0/5` из NAND, установка
   в NAND (37 с, запись проверена чтением), кнопки и их события в UART, карта,
   вставленная во время работы, температура, воспроизведение звука.
-- Набор evals Канона не прогнан: сценарии проверяют инструменты Стандартов,
-  а не образ.
 
 **Не проверено**
 
@@ -513,13 +492,6 @@ OpenWrt 25.12.7 (<https://github.com/openwrt/openwrt>).
 - Собственный битстрим FPGA: образ использует штатный битстрим автора.
 - Звук на PCM5102 по аналоговому выходу: проверка ограничена воспроизведением
   на устройстве ALSA.
-
-#### Лицензия
-
-Исходный проект не имеет лицензии (UNLICENSED): автор сохраняет все права,
-права на использование, изменение и распространение его кода не предоставлены.
-Этот репозиторий также не предоставляет лицензии; сторонние компоненты
-распространяются по своим лицензиям (OpenWrt, ядро Linux), см. `LICENSE`.
 
 #### Происхождение
 
@@ -547,8 +519,7 @@ OpenWrt 25.12.6 (<https://github.com/openwrt/openwrt>).
 
 Replaces the `v1.0.1` publication of 2026-12-05. It was withdrawn on 2026-12-06:
 the tag pointed to commit `4d53352` while the image was built from `420205d`.
-The new image is built from the tag commit `15e47c4` and passed the checks
-again; the image now clarifies the diagnostics message when booting from the
+The new image is built from the tag commit `15e47c4`; the image now clarifies the diagnostics message when booting from the
 SD card. The notes were rewritten: the firmware author is named and the boot,
 diagnostics and installation sections are clarified.
 
@@ -561,7 +532,7 @@ and the author's 19 packages; this project builds the image from them. The syste
 the internal NAND flash. The U-Boot 2026.10 bootloader is built from source in
 this project. The image includes diagnostics, NAND installation, button
 handling, temperature measurement and support for an SD card inserted while the
-system is running. GitHub Actions builds and checks the image.
+system is running.
 
 #### Key changes
 
@@ -623,10 +594,6 @@ Compatibility with the firmware from alexsys87/sdr_fm_receiver_zynq_7010 is not
 guaranteed: settings migration is not supported. This is the first release from
 zevs44/sdr_fm_receiver_zynq_7010. Install to a clean microSD card.
 
-#### Artifacts
-
-<!-- release-artifacts -->
-
 #### Installation
 
 Write the image to a clean microSD card (Rufus, Win32 Disk Imager or `dd`) and insert it
@@ -638,7 +605,6 @@ JP3 in 0. NAND installation —
 
 **Checked**
 
-- The image build and checks in the pipeline.
 - A QEMU boot with diagnostics: `RESULT: PASS`.
 - On the real board (image `b28a4b1`): boot from the card and from NAND with
   the project's own bootloader, diagnostics `46/0/2` from the card and `43/0/5`
@@ -653,13 +619,6 @@ JP3 in 0. NAND installation —
 - The project's own FPGA bitstream: the image uses the author's stock bitstream.
 - Sound on the PCM5102 analog output: the check covers playback on the ALSA
   device only.
-
-#### License
-
-The upstream project has no license (UNLICENSED): the author reserves all rights
-and grants no right to use, modify or distribute its code. This repository also
-grants no license; third-party components keep their own licenses (OpenWrt, the
-Linux kernel), see `LICENSE`.
 
 #### Origin
 
