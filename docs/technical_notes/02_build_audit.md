@@ -1,9 +1,9 @@
 # Аудит сборки: скрипты, проверки, универсальность
 
-> Дата последнего обновления: 20.12.2026.
+> Дата последнего обновления: 31.12.2026.
 
 > Инженерная заметка об устройстве и надёжности сборки образа. Первый аудит —
-> 25.11.2026, обновлён 26.11.2026 и 20.12.2026. Проверены `scripts/apply.sh`,
+> 25.11.2026, обновлён 26.11.2026, 20.12.2026 и 31.12.2026. Проверены `scripts/apply.sh`,
 > `scripts/check_config.sh`, `scripts/check_kernel_config.sh`,
 > `scripts/check_packages.sh`, `scripts/verify_image.sh`, `scripts/qemu_smoke.sh`,
 > `scripts/update_expected_artifacts.sh`, `scripts/fit.sh`, `scripts/partitions.sh`,
@@ -22,6 +22,7 @@
   - [5.2. Варианты](#52-варианты)
 - [6. Что проверено, а что нет](#6-что-проверено-а-что-нет)
 - [7. Уроки сборки и CI](#7-уроки-сборки-и-ci)
+- [8. Рефакторинг констант (31.12.2026)](#8-рефакторинг-констант-31122026)
 - [Граница проверки](#граница-проверки)
 
 ## 1. Что работает хорошо
@@ -562,6 +563,54 @@ uci-defaults ставятся вручную (`chmod 777 /myscripts`). Уста�
   Очистка берёт все workflow (`workflow=all`): `050 auto tag`, `272 watch upstream`
   и собственные прогоны очистки подчиняются общим срокам. Собрано 79 прогонов,
   к удалению 0 — все моложе порогов 14/30/7 дней.
+
+## 8. Рефакторинг констант (31.12.2026)
+
+Проверены скрипты сборки и проверок, конвейеры и инструменты рабочего пространства:
+литералы имён, путей и параметров заменены константами и справочниками, чтобы обновление
+исходного репозитория OpenWrt меняло данные, а не код.
+
+- Пути дерева OpenWrt (`target/linux`, `bin/targets`, `build_dir`, `tmp/.packageinfo`,
+  `feeds.conf.default`, `scripts/feeds`, `staging_dir/host/bin`, `.config`, `logs`, шаблон
+  итогового конфига ядра) повторялись в `apply.sh`, `check_*.sh`, `verify_image.sh`,
+  `qemu_smoke.sh` и `010_build.yml`; теперь они в `configs/project.env` (`OPENWRT_*`,
+  `KERNEL_FINAL_CONFIG_GLOB`), скрипты и шаги читают их.
+- Конфликт фида `mpd` (`mpd.init`) был зашит в `apply.sh` (`sed`-строка и маркер);
+  вынесен в `configs/upstream_fixes.txt`, шаг `3c` применяет записи `replace_line` по
+  данным. Отсутствие ожидаемой строки в новой версии фида по-прежнему останавливает
+  сборку с понятным сообщением.
+- `verify_image.sh` повторял разбор типов разделов из `partitions.sh`; смещения и номера
+  разделов теперь дают подкоманды `partitions.sh` (`fat-offset`, `fat-index`, `root-offset`),
+  а проверки строк `uEnv.txt` (`fpga loadb`, `earlyprintk`) — секции `[uenv_contains]`
+  и `[uenv_forbidden]` справочника `configs/image_expectations.txt`.
+- `qemu_smoke.sh` содержал литералы `fit.itb`, `mmcblk0`, `ttyPS0,115200`, `/myscripts`
+  и `180`; заменены константами (`FIT_FILE`, `QEMU_ROOT_DISK`, `QEMU_CONSOLE`,
+  `QEMU_DIAG_TIMEOUT`), путь диагностики выводится из `DIAG_SCRIPT`.
+- `apply.sh` особый случай `uboot.bin` при `NAND_INSTALL=no` заменён полем
+  `NAND_ONLY_FILES` в `variant.env` обоих вариантов.
+- `081_component_uboot.yml`, `272_watch_upstream.yml`, `050_auto_tag.yml`: значения в
+  `env:` с пометкой «fallback» (`WATCH_*`, `UBOOT_*`, `COMPONENT_REF_FILE`,
+  `RELEASE_NOTES_*`, `ARTIFACT_PREFIX`, `DEFAULT_BOOTLOADER`, `GIT_USER_*`) перекрывали
+  `configs/project.env`, потому что загрузчик не перезаписывает заданное окружение.
+  Литералы удалены, шаги читают константы загрузчиком. `050` перестроен (checkout →
+  константы → разбор прогона), встроенная копия `gh_retry` заменена `scripts/lib/retry.sh`.
+  Значения, которые GitHub не читает из файла до checkout, сверяются шагом сборки:
+  `COMPONENT` — шаг `1.2` `081`, `DEFAULT_BOOTLOADER` — шаг `1.2` `010`.
+- `010_build.yml`: убраны литералы `'mainline'` в выражениях и пути `.config`, каталога
+  журналов, `staging_dir/host/bin`, а также `00090ff0`, `CHANGELOG.md` в шагах; они читаются
+  из выходов шага `1.2`. `project_env.sh --github-env` выгружает все ключи `configs/project.env`
+  без второго списка.
+- Инструменты рабочего пространства (проверка пинов в файлах состояния, стек ядровых
+  патчей, синтаксис блоков `run:`) брали имена файлов и пути литералами; перенесены в
+  справочник путей рабочего пространства и `configs/project.env` (`DTS_DIR`,
+  `BOARD_DTS_NAME`, `DTS_MAKEFILE_SEED` → `configs/dts_makefile_seed.txt`).
+
+Проверено 31.12.2026: `bash -n` и shellcheck всех изменённых скриптов (0 замечаний),
+`node --check` и запуск `20_compact_state`, `21_verify_fork_patch_stack`,
+`25_check_run_blocks` (0 замечаний), `check_workflows.js 00_repo` (0 замечаний),
+`actionlint` без shellcheck на изменённых workflow (0 замечаний), `check_all.js`
+по рабочему пространству. Не проверено: полная сборка с новым `apply.sh` и прогон
+конвейеров на GitHub Actions до пуша в ветку.
 
 ## Граница проверки
 

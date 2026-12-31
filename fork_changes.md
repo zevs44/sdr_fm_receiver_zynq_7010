@@ -130,12 +130,14 @@ FIT; NAND-загрузчик 2016.03 читает своё окружение и
 
 | Скрипт | Назначение |
 |---|---|
-| `scripts/apply.sh` | накладывает патчи (с проверкой), копирует загрузчик/битстрим/`uEnv.txt`, копирует `files/etc`, `files/usr` и `files/myscripts` в корневую файловую систему, подключает фид автора, ставит все фиды, убирает дубль `/etc/init.d/mpd` из фида, применяет конфиг и `defconfig` |
+| `scripts/apply.sh` | накладывает патчи (с проверкой), копирует загрузчик/битстрим/`uEnv.txt`, копирует `files/etc`, `files/usr` и `files/myscripts` в корневую файловую систему, подключает фид автора, ставит все фиды, применяет исправления конфликтов из `configs/upstream_fixes.txt` (дубль `/etc/init.d/mpd`), применяет конфиг и `defconfig` |
 | `scripts/check_config.sh` | сверяет запрошенный конфиг с итоговым (пакеты, которые `defconfig` исключил) и проверяет обязательные опции ядра в `target/linux/<цель>/config-6.*` (имя файла ищется шаблоном с версионной сортировкой — переживает смену версии ядра) |
 | `scripts/check_packages.sh` | проверяет, что каждый пакет из `configs/required_packages.txt` есть в индексе фидов, — до `defconfig` |
 | `scripts/verify_image.sh` | проверяет образ: разделы, файлы FAT, сигнатуры, содержимое rootfs, узлы PL и разделы NAND в DTB, `/sbin/nand_install`, скрипты `/myscripts`, первичную настройку, `/etc/fw_env.config` |
 | `scripts/update_expected_artifacts.sh` | пересчитывает `scripts/expected_artifacts.sha256` по загрузчику, битстриму и `uEnv.txt`; убирает ручное обновление хешей |
-| `scripts/lib/project.sh`, `scripts/project_env.sh` | загрузчик констант `configs/project.env`, разбор цели/подцели, выгрузка констант в шаг конвейера (`--github-output`, `--github-env`, `--get`) |
+| `scripts/lib/project.sh`, `scripts/project_env.sh` | загрузчик констант `configs/project.env`, разбор цели/подцели, значение ключа конфига Компонента, выгрузка констант в шаг конвейера (`--github-output`, `--github-env`, `--get`) |
+| `configs/upstream_fixes.txt` | справочник исправлений конфликтов с исходным репозиторием OpenWrt (`replace_line`): данные для шага `3c` `apply.sh`; при смене исходного репозитория правится файл, а не скрипт |
+| `configs/dts_makefile_seed.txt` | заготовка `Makefile` DTB из исходного репозитория для проверки стека ядровых патчей |
 | `scripts/lib/retry.sh` | общий `gh_retry` для шагов конвейера и скриптов: до трёх попыток, повтор только временных сетевых сбоев, 5xx и 429 (WF-026) |
 | `scripts/check_kernel_config.sh`, `scripts/check_patch_layer.sh`, `scripts/check_packages.sh` | проверки итогового конфига ядра, слоя патчей и наличия пакетов в фидах |
 | `scripts/fetch_uboot_component.sh` | выбор и проверка пары загрузчика из релиза Компонента по SHA-256 и размеру |
